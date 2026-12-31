@@ -362,3 +362,19 @@ input, select { font-size: max(16px, 1rem); }
 @media (prefers-reduced-motion: reduce) {
   .vacation-panel-chevron { transition: none; }
 }
+
+
+/* Center the effective-date value consistently in WebKit/iOS date controls. */
+.settings-card input.rate-effective-date {
+  text-align: center;
+  text-align-last: center;
+  padding-inline: 44px;
+}
+.settings-card input.rate-effective-date::-webkit-date-and-time-value {
+  text-align: center;
+  margin-inline: auto;
+  min-width: 0;
+}
+.settings-card input.rate-effective-date::-webkit-calendar-picker-indicator {
+  margin: 0;
+}
