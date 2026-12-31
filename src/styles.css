@@ -154,3 +154,19 @@ input, select { font-size: max(16px, 1rem); }
 /* Calendar drag surface: keep vertical page scrolling native, own horizontal swipes. */
 .calendar-card { overflow: hidden; touch-action: pan-y; }
 .calendar-track { width: 100%; will-change: transform; }
+
+
+/* Sheets follow the finger when dismissed with a downward swipe. */
+.editor-sheet {
+  transition: transform 260ms cubic-bezier(.2,.8,.25,1);
+}
+.editor-sheet.sheet-dragging {
+  transition: none;
+}
+.sheet-handle {
+  touch-action: none;
+  cursor: grab;
+}
+.sheet-handle:active {
+  cursor: grabbing;
+}
