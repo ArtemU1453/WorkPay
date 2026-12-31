@@ -13,3 +13,8 @@
 .stats-back{display:inline-flex;align-items:center;gap:5px;border:0;background:transparent;color:var(--green);font-size:12px;padding:0;margin:0 0 15px}
 .stats-detail-title{font-size:23px;letter-spacing:-.6px;text-transform:capitalize;margin:0 0 16px}
 @media(prefers-reduced-motion:reduce){.stats-chevron{transition:none}}
+
+.time-field-controls{display:grid;grid-template-columns:1fr 48px;gap:6px;align-items:center}
+.time-field-controls input[type="text"]{min-width:0;width:100%;min-height:44px;background:var(--surface2);border:1px solid var(--line);border-radius:11px;padding:0 12px;color:inherit;outline:none;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.time-field-controls input[type="text"]:focus{border-color:var(--green)}
+.time-field-controls .native-time-picker{width:48px;min-height:44px;padding:0 5px;color-scheme:dark;accent-color:var(--green)}
