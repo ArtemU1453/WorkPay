@@ -516,7 +516,7 @@ function App() {
             const rows = days.filter((d) => d.date.startsWith(selectedStatsMonth)).sort((a,b)=>b.date.localeCompare(a.date));
             const monthVacationDays = vacations.flatMap((v)=>v.days).filter((d)=>d.date.startsWith(selectedStatsMonth));
             const monthBonus = payments.find((p) => p.month === selectedStatsMonth)?.bonusCents ?? 0;
-            const cents = rows.reduce((sum,d)=>sum+d.earningsCents,0) + monthVacationDays.reduce((sum,d)=>sum+d.earningsCents,0);
+            const cents = rows.reduce((sum,d)=>sum+d.earningsCents,0) + monthVacationDays.reduce((sum,d)=>sum+d.earningsCents,0) + monthBonus;
             const minutes = rows.reduce((sum,d)=>sum+d.durationMinutes,0) + monthVacationDays.reduce((sum,d)=>sum+d.durationMinutes,0);
             const label = monthLabel(dateObject(selectedStatsMonth + "-15"));
             return <>
@@ -533,22 +533,22 @@ function App() {
             <section className="stats-overview" aria-label="Начисления за разные периоды">
               <div className="stats-period stats-period-month">
                 <span>Этот месяц</span>
-                <strong>{formatMoney(days.filter((d)=>d.date.startsWith(monthKey(new Date()))).reduce((sum,d)=>sum+d.earningsCents,0)+vacations.flatMap((v)=>v.days).filter((d)=>d.date.startsWith(monthKey(new Date()))).reduce((sum,d)=>sum+d.earningsCents,0))}</strong>
+                <strong>{formatMoney(days.filter((d)=>d.date.startsWith(monthKey(new Date()))).reduce((sum,d)=>sum+d.earningsCents,0)+vacations.flatMap((v)=>v.days).filter((d)=>d.date.startsWith(monthKey(new Date()))).reduce((sum,d)=>sum+d.earningsCents,0)+payments.filter((p)=>p.month===monthKey(new Date())).reduce((sum,p)=>sum+(p.bonusCents??0),0))}</strong>
               </div>
               <div className="stats-period stats-period-year">
                 <span>Этот год</span>
-                <strong>{formatMoney(days.filter((d)=>d.date.startsWith(String(new Date().getFullYear()))).reduce((sum,d)=>sum+d.earningsCents,0)+vacations.flatMap((v)=>v.days).filter((d)=>d.date.startsWith(String(new Date().getFullYear()))).reduce((sum,d)=>sum+d.earningsCents,0))}</strong>
+                <strong>{formatMoney(days.filter((d)=>d.date.startsWith(String(new Date().getFullYear()))).reduce((sum,d)=>sum+d.earningsCents,0)+vacations.flatMap((v)=>v.days).filter((d)=>d.date.startsWith(String(new Date().getFullYear()))).reduce((sum,d)=>sum+d.earningsCents,0)+payments.filter((p)=>p.month.startsWith(String(new Date().getFullYear()))).reduce((sum,p)=>sum+(p.bonusCents??0),0))}</strong>
               </div>
               <div className="stats-period stats-period-all">
                 <span>Всё время</span>
-                <strong>{formatMoney(totalAllCents)}</strong>
+                <strong>{formatMoney(totalAllCents+payments.reduce((sum,p)=>sum+(p.bonusCents??0),0))}</strong>
               </div>
             </section>
             <div className="section-heading"><h2>По годам</h2><span>{new Set(days.map(d=>d.date.slice(0,4))).size} лет</span></div>
             <div className="stats-list">{Array.from(new Set([...days.map((d)=>Number(d.date.slice(0,4))),...vacations.flatMap(v=>v.days.map(d=>Number(d.date.slice(0,4))))])).sort((a,b)=>b-a).map((year)=>{
               const yearRows=days.filter((d)=>d.date.startsWith(String(year)));
               const yearVacationDays=vacations.flatMap(v=>v.days).filter(d=>d.date.startsWith(String(year)));
-              const yearCents=yearRows.reduce((sum,d)=>sum+d.earningsCents,0)+yearVacationDays.reduce((sum,d)=>sum+d.earningsCents,0);
+              const yearCents=yearRows.reduce((sum,d)=>sum+d.earningsCents,0)+yearVacationDays.reduce((sum,d)=>sum+d.earningsCents,0)+payments.filter((p)=>p.month.startsWith(String(year))).reduce((sum,p)=>sum+(p.bonusCents??0),0);
               const yearMinutes=yearRows.reduce((sum,d)=>sum+d.durationMinutes,0)+yearVacationDays.reduce((sum,d)=>sum+d.durationMinutes,0);
               const isExpanded=expandedStatsYear===year;
               const monthKeys=Array.from(new Set([...yearRows.map((d)=>d.date.slice(0,7)),...yearVacationDays.map((d)=>d.date.slice(0,7))])).sort().reverse();
