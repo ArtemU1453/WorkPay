@@ -55,9 +55,10 @@ function App() {
   const [paymentMonth, setPaymentMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [advanceInput, setAdvanceInput] = useState("");
   const [bankSalaryInput, setBankSalaryInput] = useState("");
+  const [vacationCardInput, setVacationCardInput] = useState("");
   const [cashInput, setCashInput] = useState("");
   const [bonusInput, setBonusInput] = useState("");
-  useEffect(() => { const p = payments.find((item) => item.month === monthKey(paymentMonth)); setAdvanceInput(p ? (p.advanceCents/100).toFixed(2) : ""); setBankSalaryInput(p ? (p.bankSalaryCents/100).toFixed(2) : ""); setCashInput(p ? (p.cashCents/100).toFixed(2) : ""); setBonusInput(p ? (p.bonusCents/100).toFixed(2) : ""); setPaymentError(""); }, [paymentMonth, payments]);
+  useEffect(() => { const p = payments.find((item) => item.month === monthKey(paymentMonth)); setAdvanceInput(p ? (p.advanceCents/100).toFixed(2) : ""); setBankSalaryInput(p ? (p.bankSalaryCents/100).toFixed(2) : ""); setVacationCardInput(p ? ((p.vacationCardCents ?? 0)/100).toFixed(2) : ""); setCashInput(p ? (p.cashCents/100).toFixed(2) : ""); setBonusInput(p ? (p.bonusCents/100).toFixed(2) : ""); setPaymentError(""); }, [paymentMonth, payments]);
   const [paymentError, setPaymentError] = useState("");
   const [ready, setReady] = useState(false);
   const [month, setMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
@@ -481,21 +482,25 @@ function App() {
         
         {tab === "payment" && (() => {
           const key = monthKey(paymentMonth);
-          const earned = days.filter((d) => d.date.startsWith(key)).reduce((sum, d) => sum + d.earningsCents, 0) + vacations.flatMap((v)=>v.days).filter((d)=>d.date.startsWith(key)).reduce((sum,d)=>sum+d.earningsCents,0);
+          const salaryEarned = days.filter((d) => d.date.startsWith(key)).reduce((sum, d) => sum + d.earningsCents, 0);
+          const vacationEarned = vacations.flatMap((v)=>v.days).filter((d)=>d.date.startsWith(key)).reduce((sum,d)=>sum+d.earningsCents,0);
+          const earned = salaryEarned + vacationEarned;
           const current = payments.find((p) => p.month === key);
           const advance = current?.advanceCents ?? 0;
           const bankSalary = current?.bankSalaryCents ?? 0;
+          const vacationCard = current?.vacationCardCents ?? 0;
           const cash = current?.cashCents ?? 0;
-          const cashDue = Math.max(0, earned - advance - bankSalary - cash);
-          const paid = advance + bankSalary + cash;
+          const cashDue = Math.max(0, salaryEarned - advance - bankSalary - cash);
+          const paid = advance + bankSalary + vacationCard + cash;
           const moneyField = (label: string, value: string, setter: (value: string) => void, hint?: string) => <label>{label}<input inputMode="decimal" placeholder="0,00" value={value} onChange={(e) => setter(e.target.value)}/>{hint && <small className="muted">{hint}</small>}</label>;
           async function submitPayments() {
             const a = parseMoneyToCents(advanceInput || "0");
             const b = parseMoneyToCents(bankSalaryInput || "0");
+            const v = parseMoneyToCents(vacationCardInput || "0");
             const c = parseMoneyToCents(cashInput || "0");
             const pr = parseMoneyToCents(bonusInput || "0");
-            if (a === null || b === null || c === null || pr === null) { setPaymentError("Проверь суммы. Используй формат 150,00."); return; }
-            const record: MonthlyPayment = { month: key, advanceCents: a, bankSalaryCents: b, cashCents: c, bonusCents: pr, updatedAt: new Date().toISOString() };
+            if (a === null || b === null || v === null || c === null || pr === null) { setPaymentError("Проверь суммы. Используй формат 150,00."); return; }
+            const record: MonthlyPayment = { month: key, advanceCents: a, bankSalaryCents: b, vacationCardCents: v, cashCents: c, bonusCents: pr, updatedAt: new Date().toISOString() };
             try { await savePayment(record); setPayments((old) => [...old.filter((p) => p.month !== key), record]); setPaymentError(""); }
             catch { setPaymentError("Не удалось сохранить выплаты в локальную базу."); }
           }
@@ -505,6 +510,7 @@ function App() {
             <section className="settings-card payment-card">
               <div className="payment-line"><div><strong>Аванс на карту</strong><span>Первая выплата</span></div><b>{formatMoney(advance)}</b></div>
               <div className="payment-line"><div><strong>Основная часть на карту</strong><span>Выплата в следующем месяце</span></div><b>{formatMoney(bankSalary)}</b></div>
+              <div className="payment-line"><div><strong>Отпускные на карту</strong><span>Начислено за отпуск: {formatMoney(vacationEarned)}</span></div><b>{formatMoney(vacationCard)}</b></div>
               <div className="payment-line"><div><strong>Наличными</strong><span>Внесено наличными</span></div><b>{formatMoney(cash)}</b></div>
               <div className="payment-due"><span>Осталось получить наличными</span><strong>{formatMoney(cashDue)}</strong></div>
               <div className="payment-status"><span>Статус зарплаты</span><b className={cashDue===0?"paid":"pending"}>{cashDue===0?"Оплачено":"Ожидает выплату"}</b></div>
@@ -513,6 +519,7 @@ function App() {
               <div className="settings-title"><Banknote/><div><strong>Внести выплаты</strong><span>Укажи фактически полученные суммы</span></div></div>
               {moneyField("Аванс на карту, Br", advanceInput, setAdvanceInput)}
               {moneyField("Основная часть на карту, Br", bankSalaryInput, setBankSalaryInput)}
+              {moneyField("Отпускные на карту, Br", vacationCardInput, setVacationCardInput, "Укажи фактически полученную на карту сумму отпускных.")}
               {moneyField("Наличными, Br", cashInput, setCashInput, "Можно вносить частями. Остаток пересчитается автоматически.")}
               <button className="primary-button" onClick={submitPayments}>Сохранить выплаты</button>
               {paymentError && <p className="error">{paymentError}</p>}
