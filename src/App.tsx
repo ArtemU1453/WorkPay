@@ -5,14 +5,17 @@ import {
 } from "lucide-react";
 import type { DayType, PayRate, WorkDay } from "./types";
 import {
-  calculateEarningsCents, dateLabel, durationMinutes, formatDuration,
+  calculateEarningsCents, durationMinutes, formatDuration,
   formatMoney, hourlyRateCents, inferDayType, monthLabel, rateForDate,
 } from "./calculations";
 import { deleteWorkDay, loadRates, loadWorkDays, saveRate, saveWorkDay } from "./storage";
 
 type Tab = "home" | "timesheet" | "stats" | "settings";
-const today = () => new Date().toISOString().slice(0, 10);
-const moneyInput = (cents: number) => (cents / 100).toFixed(2);
+const today = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+};
+const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}`;
 
 function App() {
   const [tab, setTab] = useState<Tab>("home");
@@ -33,17 +36,22 @@ function App() {
 
   useEffect(() => {
     Promise.all([loadRates(), loadWorkDays()]).then(([r, d]) => {
-      setRates(r); setDays(d); setReady(true);
+      setRates(r);
+      setDays(d);
+      const latest = [...r].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+      if (latest) {
+        setWorkRate((latest.workdayRateCents / 100).toFixed(2));
+        setSpecialRate((latest.specialRateCents / 100).toFixed(2));
+      }
+      setReady(true);
     }).catch(() => setError("Не удалось открыть локальную базу данных."));
   }, []);
 
-  const activeRate = useMemo(() => rateForDate(rates, today(), "workday"), [rates]);
-  const currentMonthDays = days.filter((d) => d.date.startsWith(month.toISOString().slice(0, 7)));
+  const currentMonthDays = days.filter((d) => d.date.startsWith(monthKey(month)));
   const totalMonthCents = currentMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
   const totalMonthMinutes = currentMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
   const totalAllCents = days.reduce((sum, d) => sum + d.earningsCents, 0);
   const totalAllMinutes = days.reduce((sum, d) => sum + d.durationMinutes, 0);
-  const currentMonth = month.toISOString().slice(0, 7);
 
   function openNew(selectedDate = today()) {
     setEditing(null); setDate(selectedDate);
@@ -63,14 +71,16 @@ function App() {
       if (days.some((d) => d.date === date && d.id !== editing?.id)) {
         setError("На эту дату уже есть смена. Открой её из табеля для редактирования."); return;
       }
-      const rate = rateForDate(rates, date, dayType);
-      if (!rate) { setError("Для этой даты нет настроенного тарифа."); return; }
-      const rateCents = hourlyRateCents(rate, dayType);
+      const keepOriginalRate = Boolean(editing && editing.date === date && editing.dayType === dayType);
+      const rate = keepOriginalRate ? undefined : rateForDate(rates, date);
+      if (!keepOriginalRate && !rate) { setError("Для этой даты нет настроенного тарифа."); return; }
+      const rateCents = keepOriginalRate ? editing!.appliedRateCents : hourlyRateCents(rate!, dayType);
       const earningsCents = calculateEarningsCents(minutes, rateCents);
       const record: WorkDay = {
         id: editing?.id ?? crypto.randomUUID(), date, startTime: start, endTime: end,
         durationMinutes: minutes, dayType, appliedRateCents: rateCents, earningsCents,
-        payRateId: rate.id, createdAt: editing?.createdAt ?? new Date().toISOString(),
+        payRateId: keepOriginalRate ? editing!.payRateId : rate!.id,
+        createdAt: editing?.createdAt ?? new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
       await saveWorkDay(record);
@@ -84,8 +94,8 @@ function App() {
   async function submitRate() {
     const work = Math.round(Number(workRate.replace(",", ".")) * 100);
     const special = Math.round(Number(specialRate.replace(",", ".")) * 100);
-    if (!Number.isFinite(work) || !Number.isFinite(special) || work < 0 || special < 0) {
-      setError("Укажи корректные тарифы."); return;
+    if (!effectiveFrom || !Number.isFinite(work) || !Number.isFinite(special) || work < 0 || special < 0) {
+      setError("Укажи дату и корректные тарифы."); return;
     }
     if (rates.some((r) => r.effectiveFrom === effectiveFrom)) {
       setError("На эту дату уже существует версия тарифов."); return;
@@ -115,7 +125,6 @@ function App() {
         <div className="brand"><div className="brand-mark">W</div><span>WorkPay</span></div>
         <span className="topbar-context">{activeTitle}</span>
       </header>
-
       <main className="content">
         {tab === "home" && <>
           <div className="eyebrow">{new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(new Date())}</div>
@@ -135,7 +144,6 @@ function App() {
             {days.length === 0 && <EmptyState text="Пока нет рабочих смен. Добавь первую запись."/>}</div>
           <div className="privacy-note"><ShieldCheck size={16}/> Данные хранятся на этом устройстве</div>
         </>}
-
         {tab === "timesheet" && <>
           <div className="month-switch"><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth()-1, 1))}><ChevronLeft/></button><h1>{monthLabel(month)}</h1><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth()+1, 1))}><ChevronRight/></button></div>
           <Calendar month={month} days={days} onSelect={openNew} onEdit={openEdit}/>
@@ -144,7 +152,6 @@ function App() {
           <div className="shift-list">{currentMonthDays.map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{currentMonthDays.length === 0 && <EmptyState text="В этом месяце смен пока нет."/>}</div>
           <button className="primary-button add-main" onClick={() => openNew()}><CirclePlus size={19}/> Добавить рабочий день</button>
         </>}
-
         {tab === "stats" && <>
           <div className="eyebrow">Вся история WorkPay</div><h1 className="page-title">Статистика</h1>
           <section className="hero-card compact"><span>Всего начислено</span><div className="hero-amount">{formatMoney(totalAllCents)}</div><span>{formatDuration(totalAllMinutes)} · {days.length} смен</span></section>
@@ -156,7 +163,6 @@ function App() {
             return <div className="stats-row" key={key}><div><strong>{monthLabel(new Date(key + "-15T12:00:00"))}</strong><span>{rows.length} смен · {formatDuration(mins)}</span></div><b>{formatMoney(sum)}</b></div>;
           })}{days.length === 0 && <EmptyState text="Статистика появится после первой смены."/>}</div>
         </>}
-
         {tab === "settings" && <>
           <div className="eyebrow">WorkPay</div><h1 className="page-title">Настройки</h1>
           <section className="settings-card"><div className="settings-title"><Wallet/><div><strong>Почасовые тарифы</strong><span>BYN · Br за час</span></div></div>
@@ -164,6 +170,7 @@ function App() {
             <label>Выходные и праздники, Br/ч<input inputMode="decimal" value={specialRate} onChange={(e) => setSpecialRate(e.target.value)}/></label>
             <label>Дата вступления в силу<input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)}/></label>
             <button className="primary-button" onClick={submitRate}>Сохранить новую версию тарифов</button>
+            {error && <p className="error">{error}</p>}
           </section>
           <section className="settings-card"><div className="settings-title"><CalendarDays/><div><strong>Производственный календарь</strong><span>Беларусь · ручные корректировки</span></div></div><p className="muted">Календарные данные и переносы будут подключены отдельным этапом. Пока выходные определяются по субботам и воскресеньям; праздники можно будет отмечать вручную.</p></section>
           <section className="settings-card"><div className="settings-title"><Download/><div><strong>Данные</strong><span>Локальное хранение</span></div></div><p className="muted">Экспорт и восстановление резервной копии добавим следующим этапом.</p></section>
@@ -172,15 +179,13 @@ function App() {
           </section>
         </>}
       </main>
-
       <nav className="bottom-nav">{nav.map((item) => {const Icon = item.icon;return <button key={item.id} className={tab===item.id?"nav-item active":"nav-item"} onClick={() => setTab(item.id)}><Icon size={20}/><span>{item.label}</span></button>;})}</nav>
-
       {editorOpen && <div className="modal-backdrop" onMouseDown={(e) => {if(e.target===e.currentTarget)setEditorOpen(false);}}>
         <section className="editor-sheet"><div className="sheet-handle"/><div className="sheet-heading"><div><span className="eyebrow">{editing?"Редактирование":"Новая запись"}</span><h2>Рабочий день</h2></div><button className="icon-button" onClick={() => setEditorOpen(false)}><X/></button></div>
-          <label>Дата<input type="date" value={date} onChange={(e) => {setDate(e.target.value);setDayType(inferDayType(e.target.value));}}/></label>
+          <label>Дата<input type="date" value={date} onChange={(e) => {setDate(e.target.value);if(!editing)setDayType(inferDayType(e.target.value));}}/></label>
           <div className="form-grid"><label>Начало<input type="time" value={start} onChange={(e)=>setStart(e.target.value)}/></label><label>Окончание<input type="time" value={end} onChange={(e)=>setEnd(e.target.value)}/></label></div>
           <label>Тип дня<select value={dayType} onChange={(e)=>setDayType(e.target.value as DayType)}><option value="workday">Рабочий день</option><option value="special">Выходной / праздник</option></select></label>
-          <div className="preview-box"><span>Предварительное начисление</span><strong>{(() => {try {const mins=durationMinutes(start,end);const rate=rateForDate(rates,date,dayType);return rate?formatMoney(calculateEarningsCents(mins,hourlyRateCents(rate,dayType))):"Нет тарифа";}catch{return "—";}})()}</strong></div>
+          <div className="preview-box"><span>Предварительное начисление</span><strong>{(() => {try {const mins=durationMinutes(start,end);const keep=Boolean(editing&&editing.date===date&&editing.dayType===dayType);const rate=keep?undefined:rateForDate(rates,date);const cents=keep?editing!.appliedRateCents:rate?hourlyRateCents(rate,dayType):null;return cents===null?"Нет тарифа":formatMoney(calculateEarningsCents(mins,cents));}catch{return "—";}})()}</strong></div>
           {error && <p className="error">{error}</p>}
           <button className="primary-button" onClick={submitDay}>{editing?"Сохранить изменения":"Сохранить рабочий день"}</button>
           {editing && <button className="danger-button" onClick={async()=>{if(confirm("Удалить эту рабочую смену?")){await deleteWorkDay(editing.id);setDays((old)=>old.filter((d)=>d.id!==editing.id));setEditorOpen(false);}}}><Trash2 size={16}/> Удалить смену</button>}
