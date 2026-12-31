@@ -364,7 +364,7 @@ function App() {
       {editorOpen && <div className="modal-backdrop" onMouseDown={(e) => {if(e.target===e.currentTarget)setEditorOpen(false);}}>
         <section className="editor-sheet"><div className="sheet-handle"/><div className="sheet-heading"><div><span className="eyebrow">{editing?"Редактирование":"Новая запись"}</span><h2>Рабочий день</h2></div><button className="icon-button" onClick={() => setEditorOpen(false)}><X/></button></div>
           <label>Дата<input type="date" value={date} onChange={(e) => {setDate(e.target.value);setDayType(getEffectiveDay(e.target.value, overrides).dayType);}}/></label>
-          <div className="form-grid"><label>Начало<input type="time" value={start} onChange={(e)=>setStart(e.target.value)}/></label><label>Окончание<input type="time" value={end} onChange={(e)=>setEnd(e.target.value)}/></label></div>
+          <div className="form-grid"><TimeField label="Начало" value={start} onChange={setStart}/><TimeField label="Окончание" value={end} onChange={setEnd}/></div>
           <label>Тип дня<select value={dayType} onChange={(e)=>setDayType(e.target.value as DayType)}><option value="workday">Рабочий день</option><option value="special">Выходной / праздник</option></select></label>
           <div className="preview-box"><span>Предварительное начисление</span><strong>{(() => {try {const mins=durationMinutes(start,end);const keep=Boolean(editing&&editing.date===date&&editing.dayType===dayType);const rate=keep?undefined:rateForDate(rates,date);const cents=keep?editing!.appliedRateCents:rate?hourlyRateCents(rate,dayType):null;return cents===null?"Нет тарифа":formatMoney(calculateEarningsCents(mins,cents));}catch{return "—";}})()}</strong></div>
           {error && <p className="error">{error}</p>}
@@ -376,7 +376,33 @@ function App() {
   );
 }
 
-function ShiftRow({day,onClick}:{day:WorkDay;onClick:()=>void}) {
+
+function TimeField({label,value,onChange}:{label:string;value:string;onChange:(value:string)=>void}) {
+  const pickerRef = useRef<HTMLInputElement>(null);
+  const [draft,setDraft] = useState(value);
+  useEffect(()=>setDraft(value),[value]);
+  function update(raw:string) {
+    const digits=raw.replace(/\\D/g,"").slice(0,4);
+    let next=raw.includes(":") ? raw.replace(/[^0-9:]/g,"").slice(0,5) : digits.length>2 ? digits.slice(0,2)+":"+digits.slice(2) : digits;
+    setDraft(next);
+    if (/^([01]\\d|2[0-3]):[0-5]\\d$/.test(next)) onChange(next);
+  }
+  function finish() {
+    const digits=draft.replace(/\\D/g,"");
+    if (digits.length===3 || digits.length===4) {
+      const normalized=digits.padStart(4,"0");
+      const next=normalized.slice(0,2)+":"+normalized.slice(2);
+      if (/^([01]\\d|2[0-3]):[0-5]\\d$/.test(next)) { setDraft(next); onChange(next); return; }
+    }
+    if (/^([01]\\d|2[0-3]):[0-5]\\d$/.test(draft)) return;
+    setDraft(value);
+  }
+  return <label className="time-field">{label}<div className="time-field-controls">
+    <input type="text" inputMode="numeric" value={draft} placeholder="08:30" maxLength={5} onChange={(e)=>update(e.target.value)} onBlur={finish} aria-label={label+" (ввод часами и минутами)"} />
+    <input ref={pickerRef} className="native-time-picker" type="time" step="60" value={value} onChange={(e)=>{setDraft(e.target.value);onChange(e.target.value);}} aria-label={"Выбрать время "+label}/>
+  </div></label>;
+}
+\nfunction ShiftRow({day,onClick}:{day:WorkDay;onClick:()=>void}) {
   return <button className="shift-row" onClick={onClick}><div className="shift-date"><strong>{dateObject(day.date).getDate()}</strong><span>{new Intl.DateTimeFormat("ru-RU",{month:"short"}).format(dateObject(day.date))}</span></div><div className="shift-info"><strong>{day.startTime}–{day.endTime}</strong><span>{day.dayType==="workday"?"Рабочий день":"Выходной / праздник"} · {formatDuration(day.durationMinutes)}</span></div><b>{formatMoney(day.earningsCents)}</b><Pencil size={15} className="edit-icon"/></button>;
 }
 
