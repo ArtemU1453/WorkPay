@@ -93,7 +93,7 @@ function App() {
   const homeMonthDays = days.filter((d) => d.date.startsWith(monthKey(homeMonth)));
   const homeMonthCents = homeMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
   const homeMonthMinutes = homeMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
-  const homeMonthLabel = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(homeMonth);
+  const homeMonthLabel = monthLabel(homeMonth);
   const currentMonthDays = days.filter((d) => d.date.startsWith(monthKey(month)));
   const totalMonthCents = currentMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
   const totalMonthMinutes = currentMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
