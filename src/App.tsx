@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type TouchEvent } from "react";
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
@@ -306,7 +306,7 @@ function ShiftRow({day,onClick}:{day:WorkDay;onClick:()=>void}) {
 
 function Calendar({month,days,overrides,onSelect,onMonthChange}:{month:Date;days:WorkDay[];overrides:DayOverride[];onSelect:(date:string)=>void;onMonthChange:(delta:number)=>void}) {
   const touchStart = useRef<{x:number;y:number}|null>(null);
-  function handleTouchEnd(event: React.TouchEvent<HTMLElement>) {
+  function handleTouchEnd(event: TouchEvent<HTMLElement>) {
     const start = touchStart.current;
     touchStart.current = null;
     if (!start || event.changedTouches.length === 0) return;
