@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type TouchEvent } from "react";
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
@@ -226,7 +226,7 @@ function App() {
         </>}
         {tab === "timesheet" && <>
           <div className="month-switch"><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth()-1, 1))}><ChevronLeft/></button><h1>{monthLabel(month)}</h1><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth()+1, 1))}><ChevronRight/></button></div>
-          <Calendar month={month} days={days} overrides={overrides} onSelect={openCalendarDay}/>
+          <Calendar month={month} days={days} overrides={overrides} onSelect={openCalendarDay} onMonthChange={(delta) => setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1))}/>
           <div className="calendar-legend"><span><i className="legend-worked"/>Отработано</span><span><i className="legend-weekend"/>Выходной</span><span><i className="legend-holiday"/>Праздник</span><span><i className="legend-transfer"/>Перенос</span></div>
           <div className="month-summary"><div><span>Начислено</span><strong>{formatMoney(totalMonthCents)}</strong></div><div><span>Время</span><strong>{formatDuration(totalMonthMinutes)}</strong></div><div><span>Смен</span><strong>{currentMonthDays.length}</strong></div></div>
           <div className="section-heading"><h2>Смены за месяц</h2><span>{currentMonthDays.length}</span></div>
@@ -304,14 +304,25 @@ function ShiftRow({day,onClick}:{day:WorkDay;onClick:()=>void}) {
   return <button className="shift-row" onClick={onClick}><div className="shift-date"><strong>{dateObject(day.date).getDate()}</strong><span>{new Intl.DateTimeFormat("ru-RU",{month:"short"}).format(dateObject(day.date))}</span></div><div className="shift-info"><strong>{day.startTime}–{day.endTime}</strong><span>{day.dayType==="workday"?"Рабочий день":"Выходной / праздник"} · {formatDuration(day.durationMinutes)}</span></div><b>{formatMoney(day.earningsCents)}</b><Pencil size={15} className="edit-icon"/></button>;
 }
 
-function Calendar({month,days,overrides,onSelect}:{month:Date;days:WorkDay[];overrides:DayOverride[];onSelect:(date:string)=>void}) {
+function Calendar({month,days,overrides,onSelect,onMonthChange}:{month:Date;days:WorkDay[];overrides:DayOverride[];onSelect:(date:string)=>void;onMonthChange:(delta:number)=>void}) {
+  const touchStart = useRef<{x:number;y:number}|null>(null);
+  function handleTouchEnd(event: TouchEvent<HTMLElement>) {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start || event.changedTouches.length === 0) return;
+    const dx = event.changedTouches[0].clientX - start.x;
+    const dy = event.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      onMonthChange(dx < 0 ? 1 : -1);
+    }
+  }
   const first = new Date(month.getFullYear(),month.getMonth(),1);
   const offset = (first.getDay()+6)%7;
   const count = new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
   const cells: Array<number|null> = [...Array(offset).fill(null),...Array.from({length:count},(_,i)=>i+1)];
   while(cells.length%7)cells.push(null);
   const worked = new Map(days.map((d)=>[d.date,d]));
-  return <section className="calendar-card"><div className="calendar-grid weekdays">{["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((d)=><span key={d}>{d}</span>)}</div><div className="calendar-grid">{cells.map((day,i)=>{if(!day)return <span key={"blank"+i}/>;const dateKey=`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;const entry=worked.get(dateKey);const cal=getEffectiveDay(dateKey,overrides);const classes=["calendar-day",entry?"has-entry":"",cal.kind==="weekend"?"is-weekend":"",cal.kind==="holiday"?"is-holiday":"",cal.kind==="transferred-workday"||cal.kind==="transferred-day-off"?"is-transfer":"",cal.kind==="manual"?"is-manual":""].filter(Boolean).join(" ");return <button key={dateKey} className={classes} onClick={()=>onSelect(dateKey)} title={cal.label || cal.kind}><span>{day}</span>{entry&&<i/>}{cal.kind==="transferred-workday"&&<b>Р</b>}{cal.kind==="manual"&&<b>М</b>}</button>;})}</div></section>;
+  return <section className="calendar-card" onTouchStart={(event) => {const touch=event.touches[0];touchStart.current={x:touch.clientX,y:touch.clientY};}} onTouchEnd={handleTouchEnd} onTouchCancel={() => {touchStart.current=null;}}><div className="calendar-grid weekdays">{["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((d)=><span key={d}>{d}</span>)}</div><div className="calendar-grid">{cells.map((day,i)=>{if(!day)return <span key={"blank"+i}/>;const dateKey=`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;const entry=worked.get(dateKey);const cal=getEffectiveDay(dateKey,overrides);const classes=["calendar-day",entry?"has-entry":"",cal.kind==="weekend"?"is-weekend":"",cal.kind==="holiday"?"is-holiday":"",cal.kind==="transferred-workday"||cal.kind==="transferred-day-off"?"is-transfer":"",cal.kind==="manual"?"is-manual":""].filter(Boolean).join(" ");return <button key={dateKey} className={classes} onClick={()=>onSelect(dateKey)} title={cal.label || cal.kind}><span>{day}</span>{entry&&<i/>}{cal.kind==="transferred-workday"&&<b>Р</b>}{cal.kind==="manual"&&<b>М</b>}</button>;})}</div></section>;
 }
 function EmptyState({text}:{text:string}) {return <div className="empty-state">{text}</div>;}
 export default App;
