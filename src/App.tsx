@@ -53,8 +53,8 @@ function App() {
   const [bankSalaryInput, setBankSalaryInput] = useState("");
   const [cashInput, setCashInput] = useState("");
   const [bonusInput, setBonusInput] = useState("");
-  useEffect(() => { const p = payments.find((item) => item.month === monthKey(paymentMonth)); setAdvanceInput(p ? (p.advanceCents/100).toFixed(2) : ""); setBankSalaryInput(p ? (p.bankSalaryCents/100).toFixed(2) : ""); setCashInput(p ? (p.cashCents/100).toFixed(2) : ""); setBonusInput(p ? (p.bonusCents/100).toFixed(2) : ""); setPaymentError(""); }, [paymentMonth, payments]);
   const [paymentError, setPaymentError] = useState("");
+  useEffect(() => { const p = payments.find((item) => item.month === monthKey(paymentMonth)); setAdvanceInput(p ? (p.advanceCents/100).toFixed(2) : ""); setBankSalaryInput(p ? (p.bankSalaryCents/100).toFixed(2) : ""); setCashInput(p ? (p.cashCents/100).toFixed(2) : ""); setBonusInput(p ? (p.bonusCents/100).toFixed(2) : ""); setPaymentError(""); }, [paymentMonth, payments]);
   const [ready, setReady] = useState(false);
   const [month, setMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [homeMonthOffset, setHomeMonthOffset] = useState<0 | -1>(0);

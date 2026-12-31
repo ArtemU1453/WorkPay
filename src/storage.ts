@@ -160,8 +160,7 @@ export function validateBackup(value: unknown): value is WorkPayBackup {
     (o.dayType === "workday" || o.dayType === "special") &&
     (o.note === undefined || typeof o.note === "string") && isIsoTimestamp(o.updatedAt));
 
-  const validPayments = payments.every((p) => isRecord(p) && /^\d{4}-\d{2}$/.test(String(p.month)) && isNonNegativeSafeInteger(p.advanceCents) && isNonNegativeSafeInteger(p.bankSalaryCents) && isNonNegativeSafeInteger(p.cashCents) && isNonNegativeSafeInteger(p.bonusCents) && isIsoTimestamp(p.updatedAt));
-  if (!validRates || !validDays || !validOverrides || !validPayments) return false;
+  const validPayments = payments.every((p) => isRecord(p) && /^\\d{4}-\\d{2}$/.test(String(p.month)) && isNonNegativeSafeInteger(p.advanceCents) && isNonNegativeSafeInteger(p.bankSalaryCents) && isNonNegativeSafeInteger(p.cashCents) && isNonNegativeSafeInteger(p.bonusCents) && isIsoTimestamp(p.updatedAt));\n  if (!validRates || !validDays || !validOverrides || !validPayments) return false;
   const rateIds = rates.map((r) => (r as PayRate).id);
   const rateDates = rates.map((r) => (r as PayRate).effectiveFrom);
   const dayIds = workDays.map((d) => (d as WorkDay).id);
@@ -183,16 +182,13 @@ export async function restoreBackup(input: unknown): Promise<void> {
     tx.objectStore("backups").put(safety);
     const ratesStore = tx.objectStore("rates");
     const daysStore = tx.objectStore("workDays");
-    const overridesStore = tx.objectStore("dayOverrides");
-    const paymentsStore = tx.objectStore("payments");
+    const overridesStore = tx.objectStore("dayOverrides");\n    const paymentsStore = tx.objectStore("payments");
     ratesStore.clear();
     daysStore.clear();
-    overridesStore.clear();
-    paymentsStore.clear();
+    overridesStore.clear();\n    paymentsStore.clear();
     input.data.rates.forEach((item) => ratesStore.put(item));
     input.data.workDays.forEach((item) => daysStore.put(item));
-    input.data.dayOverrides.forEach((item) => overridesStore.put(item));
-    (input.data.payments ?? []).forEach((item) => paymentsStore.put(item));
+    input.data.dayOverrides.forEach((item) => overridesStore.put(item));\n    (input.data.payments ?? []).forEach((item) => paymentsStore.put(item));
     tx.oncomplete = () => { resolve(); db.close(); };
     tx.onerror = () => { reject(tx.error); db.close(); };
     tx.onabort = () => { reject(tx.error ?? new Error("Восстановление отменено.")); db.close(); };
