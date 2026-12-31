@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
-  CalendarCheck, RotateCcw, Info,
+  CalendarCheck, RotateCcw,
 } from "lucide-react";
-import type { CalendarDay, DayOverride, DayType, PayRate, WorkDay } from "./types";
+import type { DayOverride, DayType, PayRate, WorkDay } from "./types";
 import {
   calculateEarningsCents, durationMinutes, formatDuration, formatMoney,
   hourlyRateCents, monthLabel, rateForDate,
@@ -13,7 +13,7 @@ import {
   deleteDayOverride, deleteWorkDay, loadDayOverrides, loadRates, loadWorkDays,
   saveDayOverride, saveRate, saveWorkDay,
 } from "./storage";
-import { createDayOverride, getEffectiveDay, getProductionDay, CALENDAR_SOURCES, isOfficialCalendarYear } from "./productionCalendar";
+import { createDayOverride, getEffectiveDay, getProductionDay, CALENDAR_SOURCES } from "./productionCalendar";
 
 type Tab = "home" | "timesheet" | "stats" | "settings";
 const today = () => {
@@ -250,6 +250,5 @@ function Calendar({month,days,overrides,onSelect}:{month:Date;days:WorkDay[];ove
   const worked = new Map(days.map((d)=>[d.date,d]));
   return <section className="calendar-card"><div className="calendar-grid weekdays">{["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((d)=><span key={d}>{d}</span>)}</div><div className="calendar-grid">{cells.map((day,i)=>{if(!day)return <span key={"blank"+i}/>;const dateKey=`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;const entry=worked.get(dateKey);const cal=getEffectiveDay(dateKey,overrides);const classes=["calendar-day",entry?"has-entry":"",cal.kind==="weekend"?"is-weekend":"",cal.kind==="holiday"?"is-holiday":"",cal.kind==="transferred-workday"||cal.kind==="transferred-day-off"?"is-transfer":"",cal.kind==="manual"?"is-manual":""].filter(Boolean).join(" ");return <button key={dateKey} className={classes} onClick={()=>onSelect(dateKey)} title={cal.label || cal.kind}><span>{day}</span>{entry&&<i/>}{cal.kind==="transferred-workday"&&<b>Р</b>}{cal.kind==="manual"&&<b>М</b>}</button>;})}</div></section>;
 }
-function ShiftRowUnused() { return null; }
 function EmptyState({text}:{text:string}) {return <div className="empty-state">{text}</div>;}
 export default App;
