@@ -1,14 +1,14 @@
-import type { DayOverride, PayRate, WorkDay } from "./types";
+import type { DayOverride, MonthlyPayment, PayRate, WorkDay } from "./types";
 
 const DB_NAME = "workpay-local";
-const DB_VERSION = 3;
-const STORE_NAMES = ["rates", "workDays", "dayOverrides", "backups"] as const;
+const DB_VERSION = 4;
+const STORE_NAMES = ["rates", "workDays", "dayOverrides", "backups", "payments"] as const;
 
 export interface WorkPayBackup {
   app: "WorkPay";
   schemaVersion: 1;
   exportedAt: string;
-  data: { rates: PayRate[]; workDays: WorkDay[]; dayOverrides: DayOverride[] };
+  data: { rates: PayRate[]; workDays: WorkDay[]; dayOverrides: DayOverride[]; payments?: MonthlyPayment[] };
 }
 interface SafetySnapshot {
   id: string;
@@ -29,6 +29,7 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains("dayOverrides")) db.createObjectStore("dayOverrides", { keyPath: "date" });
       if (!db.objectStoreNames.contains("backups")) db.createObjectStore("backups", { keyPath: "id" });
+      if (!db.objectStoreNames.contains("payments")) db.createObjectStore("payments", { keyPath: "month" });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -82,6 +83,8 @@ export async function loadWorkDays(): Promise<WorkDay[]> {
 export async function saveWorkDay(day: WorkDay): Promise<void> { await put("workDays", day); }
 export async function loadDayOverrides(): Promise<DayOverride[]> { return all<DayOverride>("dayOverrides"); }
 export async function saveDayOverride(value: DayOverride): Promise<void> { await put("dayOverrides", value); }
+export async function loadPayments(): Promise<MonthlyPayment[]> { return all<MonthlyPayment>("payments"); }
+export async function savePayment(value: MonthlyPayment): Promise<void> { await put("payments", value); }
 
 export async function deleteDayOverride(date: string): Promise<void> {
   const db = await openDatabase();
@@ -133,8 +136,8 @@ function isNonNegativeSafeInteger(value: unknown): value is number {
 export function validateBackup(value: unknown): value is WorkPayBackup {
   if (!isRecord(value) || value.app !== "WorkPay" || value.schemaVersion !== 1 ||
       !isIsoTimestamp(value.exportedAt) || !isRecord(value.data)) return false;
-  const { rates, workDays, dayOverrides } = value.data;
-  if (!Array.isArray(rates) || !Array.isArray(workDays) || !Array.isArray(dayOverrides)) return false;
+  const { rates, workDays, dayOverrides, payments = [] } = value.data;
+  if (!Array.isArray(rates) || !Array.isArray(workDays) || !Array.isArray(dayOverrides) || !Array.isArray(payments)) return false;
 
   const validRates = rates.every((r) => isRecord(r) && typeof r.id === "string" && r.id.length > 0 &&
     isIsoDate(r.effectiveFrom) && isNonNegativeSafeInteger(r.workdayRateCents) &&
@@ -157,7 +160,7 @@ export function validateBackup(value: unknown): value is WorkPayBackup {
     (o.dayType === "workday" || o.dayType === "special") &&
     (o.note === undefined || typeof o.note === "string") && isIsoTimestamp(o.updatedAt));
 
-  if (!validRates || !validDays || !validOverrides) return false;
+  const validPayments = payments.every((p) => isRecord(p) && /^\\d{4}-\\d{2}$/.test(String(p.month)) && isNonNegativeSafeInteger(p.advanceCents) && isNonNegativeSafeInteger(p.bankSalaryCents) && isNonNegativeSafeInteger(p.cashCents) && isNonNegativeSafeInteger(p.bonusCents) && isIsoTimestamp(p.updatedAt));\n  if (!validRates || !validDays || !validOverrides || !validPayments) return false;
   const rateIds = rates.map((r) => (r as PayRate).id);
   const rateDates = rates.map((r) => (r as PayRate).effectiveFrom);
   const dayIds = workDays.map((d) => (d as WorkDay).id);
@@ -179,13 +182,13 @@ export async function restoreBackup(input: unknown): Promise<void> {
     tx.objectStore("backups").put(safety);
     const ratesStore = tx.objectStore("rates");
     const daysStore = tx.objectStore("workDays");
-    const overridesStore = tx.objectStore("dayOverrides");
+    const overridesStore = tx.objectStore("dayOverrides");\n    const paymentsStore = tx.objectStore("payments");
     ratesStore.clear();
     daysStore.clear();
-    overridesStore.clear();
+    overridesStore.clear();\n    paymentsStore.clear();
     input.data.rates.forEach((item) => ratesStore.put(item));
     input.data.workDays.forEach((item) => daysStore.put(item));
-    input.data.dayOverrides.forEach((item) => overridesStore.put(item));
+    input.data.dayOverrides.forEach((item) => overridesStore.put(item));\n    (input.data.payments ?? []).forEach((item) => paymentsStore.put(item));
     tx.oncomplete = () => { resolve(); db.close(); };
     tx.onerror = () => { reject(tx.error); db.close(); };
     tx.onabort = () => { reject(tx.error ?? new Error("Восстановление отменено.")); db.close(); };

@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as Rea
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
-  CalendarCheck, RotateCcw,
+  CalendarCheck, RotateCcw, Banknote,
 } from "lucide-react";
-import type { DayOverride, DayType, PayRate, WorkDay } from "./types";
+import type { DayOverride, DayType, MonthlyPayment, PayRate, WorkDay } from "./types";
 import {
   calculateEarningsCents, durationMinutes, formatDuration, formatMoney,
   hourlyRateCents, monthLabel, parseMoneyToCents, rateForDate,
@@ -12,11 +12,11 @@ import {
 import {
   deleteDayOverride, deleteWorkDay, loadDayOverrides, loadRates, loadWorkDays,
   exportBackup, restoreBackup, saveDayOverride, saveRate, saveWorkDay,
-  requestPersistentStorage, hasSafetySnapshot, restoreLatestSafetySnapshot,
+  requestPersistentStorage, hasSafetySnapshot, restoreLatestSafetySnapshot, loadPayments, savePayment,
 } from "./storage";
 import { createDayOverride, getEffectiveDay, getProductionDay, CALENDAR_SOURCES } from "./productionCalendar";
 
-type Tab = "home" | "timesheet" | "stats" | "settings";
+type Tab = "home" | "timesheet" | "payment" | "stats" | "settings";
 const today = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
@@ -46,7 +46,7 @@ function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [rates, setRates] = useState<PayRate[]>([]);
   const [days, setDays] = useState<WorkDay[]>([]);
-  const [overrides, setOverrides] = useState<DayOverride[]>([]);
+  const [overrides, setOverrides] = useState<DayOverride[]>([]);\n  const [payments, setPayments] = useState<MonthlyPayment[]>([]);\n  const [paymentMonth, setPaymentMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));\n  const [advanceInput, setAdvanceInput] = useState("");\n  const [bankSalaryInput, setBankSalaryInput] = useState("");\n  const [cashInput, setCashInput] = useState("");\n  const [bonusInput, setBonusInput] = useState("");\n  useEffect(() => { const p = payments.find((item) => item.month === monthKey(paymentMonth)); setAdvanceInput(p ? (p.advanceCents/100).toFixed(2) : ""); setBankSalaryInput(p ? (p.bankSalaryCents/100).toFixed(2) : ""); setCashInput(p ? (p.cashCents/100).toFixed(2) : ""); setBonusInput(p ? (p.bonusCents/100).toFixed(2) : ""); setPaymentError(""); }, [paymentMonth, payments]);\n  const [paymentError, setPaymentError] = useState("");
   const [ready, setReady] = useState(false);
   const [month, setMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [homeMonthOffset, setHomeMonthOffset] = useState<0 | -1>(0);
@@ -399,10 +399,57 @@ function App() {
           <div className="shift-list">{currentMonthDays.map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{currentMonthDays.length === 0 && <EmptyState text="В этом месяце смен пока нет."/>}</div>
           <button className="primary-button add-main" onClick={() => openNew()}><CirclePlus size={19}/> Добавить рабочий день</button>
         </>}
+        
+        {tab === "payment" && (() => {
+          const key = monthKey(paymentMonth);
+          const earned = days.filter((d) => d.date.startsWith(key)).reduce((sum, d) => sum + d.earningsCents, 0);
+          const current = payments.find((p) => p.month === key);
+          const advance = current?.advanceCents ?? 0;
+          const bankSalary = current?.bankSalaryCents ?? 0;
+          const cash = current?.cashCents ?? 0;
+          const bonus = current?.bonusCents ?? 0;
+          const cashDue = Math.max(0, earned - advance - bankSalary - cash);
+          const paid = advance + bankSalary + cash;
+          const moneyField = (label: string, value: string, setter: (value: string) => void, hint?: string) => <label>{label}<input inputMode="decimal" placeholder="0,00" value={value} onChange={(e) => setter(e.target.value)}/>{hint && <small className="muted">{hint}</small>}</label>;
+          async function submitPayments() {
+            const a = parseMoneyToCents(advanceInput || "0");
+            const b = parseMoneyToCents(bankSalaryInput || "0");
+            const c = parseMoneyToCents(cashInput || "0");
+            const pr = parseMoneyToCents(bonusInput || "0");
+            if (a === null || b === null || c === null || pr === null) { setPaymentError("Проверь суммы. Используй формат 150,00."); return; }
+            const record: MonthlyPayment = { month: key, advanceCents: a, bankSalaryCents: b, cashCents: c, bonusCents: pr, updatedAt: new Date().toISOString() };
+            try { await savePayment(record); setPayments((old) => [...old.filter((p) => p.month !== key), record]); setPaymentError(""); }
+            catch { setPaymentError("Не удалось сохранить выплаты в локальную базу."); }
+          }
+          return <>
+            <div className="month-switch"><button className="icon-button" aria-label="Предыдущий месяц" onClick={() => setPaymentMonth(new Date(paymentMonth.getFullYear(), paymentMonth.getMonth()-1, 1))}><ChevronLeft/></button><h1>{monthLabel(paymentMonth)}</h1><button className="icon-button" aria-label="Следующий месяц" onClick={() => setPaymentMonth(new Date(paymentMonth.getFullYear(), paymentMonth.getMonth()+1, 1))}><ChevronRight/></button></div>
+            <section className="hero-card compact"><span>Начислено за месяц</span><div className="hero-amount">{formatMoney(earned)}</div><span>{formatMoney(paid)} выплачено из начисленного</span></section>
+            <section className="settings-card payment-card">
+              <div className="payment-line"><div><strong>Аванс на карту</strong><span>Первая выплата</span></div><b>{formatMoney(advance)}</b></div>
+              <div className="payment-line"><div><strong>Основная часть на карту</strong><span>Выплата в следующем месяце</span></div><b>{formatMoney(bankSalary)}</b></div>
+              <div className="payment-line"><div><strong>Наличными</strong><span>Внесено наличными</span></div><b>{formatMoney(cash)}</b></div>
+              <div className="payment-due"><span>Осталось получить наличными</span><strong>{formatMoney(cashDue)}</strong></div>
+              <div className="payment-status"><span>Статус зарплаты</span><b className={cashDue===0?"paid":"pending"}>{cashDue===0?"Оплачено":"Ожидает выплату"}</b></div>
+            </section>
+            <section className="settings-card">
+              <div className="settings-title"><Banknote/><div><strong>Внести выплаты</strong><span>Укажи фактически полученные суммы</span></div></div>
+              {moneyField("Аванс на карту, Br", advanceInput, setAdvanceInput)}
+              {moneyField("Основная часть на карту, Br", bankSalaryInput, setBankSalaryInput)}
+              {moneyField("Наличными, Br", cashInput, setCashInput, "Можно вносить частями. Остаток пересчитается автоматически.")}
+              <button className="primary-button" onClick={submitPayments}>Сохранить выплаты</button>
+              {paymentError && <p className="error">{paymentError}</p>}
+            </section>
+            <section className="settings-card bonus-card">
+              <div className="settings-title"><Banknote/><div><strong>Премия</strong><span>Отдельно от зарплаты и графика работы</span></div></div>
+              {moneyField("Премия за месяц, Br", bonusInput, setBonusInput, "Не влияет на остаток наличными и статус оплаты зарплаты.")}
+              <button className="secondary-button" onClick={submitPayments}>Сохранить премию</button>
+            </section>
+          </>;
+        })()}
         {tab === "stats" && <>
           <div className="eyebrow">Вся история WorkPay</div><h1 className="page-title">Статистика</h1>
           {selectedStatsMonth ? (() => {
-            const rows = days.filter((d) => d.date.startsWith(selectedStatsMonth)).sort((a,b)=>b.date.localeCompare(a.date));
+            const rows = days.filter((d) => d.date.startsWith(selectedStatsMonth)).sort((a,b)=>b.date.localeCompare(a.date));\n            const monthBonus = payments.find((p) => p.month === selectedStatsMonth)?.bonusCents ?? 0;
             const cents = rows.reduce((sum,d)=>sum+d.earningsCents,0);
             const minutes = rows.reduce((sum,d)=>sum+d.durationMinutes,0);
             const label = monthLabel(dateObject(selectedStatsMonth + "-15"));
@@ -410,7 +457,7 @@ function App() {
               <button className="stats-back" onClick={()=>setSelectedStatsMonth(null)}><ChevronLeft size={17}/> Все годы</button>
               <div className="eyebrow">{selectedStatsMonth.slice(0,4)} год</div>
               <h2 className="stats-detail-title">{label}</h2>
-              <section className="hero-card compact"><span>Начислено за месяц</span><div className="hero-amount">{formatMoney(cents)}</div><span>{formatDuration(minutes)} · {rows.length} смен</span></section>
+              <section className="hero-card compact"><span>Начислено за месяц</span><div className="hero-amount">{formatMoney(cents)}</div><span>{formatDuration(minutes)} · {rows.length} смен</span></section>\n              <div className="stats-row bonus-stats-row"><div><strong>Премия</strong><span>Отдельно от начислений за смены</span></div><b>{formatMoney(monthBonus)}</b></div>
               <div className="section-heading"><h2>Рабочие смены</h2><span>{rows.length}</span></div>
               <div className="shift-list">{rows.map((d)=><ShiftRow key={d.id} day={d} onClick={()=>openEdit(d)}/>)}
                 {rows.length===0&&<EmptyState text="В этом месяце смен нет."/>}</div>
