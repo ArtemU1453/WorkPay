@@ -4,7 +4,7 @@ import {
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
   CalendarCheck, RotateCcw, Banknote, Plane,
 } from "lucide-react";
-import type { DayOverride, DayType, MonthlyPayment, PayRate, WorkDay } from "./types";
+import type { DayOverride, DayType, MonthlyPayment, PayRate, Vacation, WorkDay } from "./types";
 import {
   calculateEarningsCents, durationMinutes, formatDuration, formatMoney,
   hourlyRateCents, monthLabel, parseMoneyToCents, rateForDate,
