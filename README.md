@@ -2,14 +2,35 @@
 
 Mobile-first personal work-time and earnings tracker.
 
-## Product decisions
+## Product rules
 
-- Primary currency: BYN (displayed as Br).
-- Local-first storage; no cloud sync required.
-- Belarus production calendar is the default day-type reference, with per-date manual overrides.
+- Primary currency: Belarusian ruble (BYN), displayed as **Br**.
+- Local-first storage in IndexedDB. No cloud account or sync is required.
+- The Belarus production calendar is an orientation reference; personal date overrides always take precedence.
 - Two manually maintained hourly rates: regular workdays and weekends/holidays.
-- Rate changes always have an effective date; historical shifts retain their applied rate and earnings.
-- Manual day shifts only; no breaks and no overnight shifts.
-- Each shift is rounded to two decimal places; period totals sum stored rounded shift earnings.
+- Every rate version has a mandatory effective date.
+- Saved shifts retain their applied hourly rate and calculated earnings. New rates never rewrite history.
+- Work shifts are entered manually. Overnight shifts and breaks are not supported.
+- Each shift's earnings are rounded to two decimal places; period totals sum stored shift amounts.
 
-The first implementation is a mobile-first installable web app.
+## Production calendar references
+
+- [Belarus production calendar 2026](https://fin.kartoteka.by/work-calendar-2026)
+- [Belarus production calendar 2027](https://fin.kartoteka.by/work-calendar-2027)
+
+Calendar data is bundled for 2026 and 2027. Other years currently show only the ordinary Saturday/Sunday rule and are clearly marked as not yet imported.
+
+## Development
+
+```bash
+npm install
+npm run dev
+```
+
+Build:
+
+```bash
+npm run build
+```
+
+The app is built with React, TypeScript, Vite, and browser IndexedDB. It includes a web app manifest and service worker for installation and offline app-shell access. On iPhone, open the deployed site in Safari, use Share, then Add to Home Screen.

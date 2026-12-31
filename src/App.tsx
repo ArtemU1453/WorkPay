@@ -1,0 +1,312 @@
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import {
+  CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
+  Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
+  CalendarCheck, RotateCcw,
+} from "lucide-react";
+import type { DayOverride, DayType, PayRate, WorkDay } from "./types";
+import {
+  calculateEarningsCents, durationMinutes, formatDuration, formatMoney,
+  hourlyRateCents, monthLabel, rateForDate,
+} from "./calculations";
+import {
+  deleteDayOverride, deleteWorkDay, loadDayOverrides, loadRates, loadWorkDays,
+  exportBackup, restoreBackup, saveDayOverride, saveRate, saveWorkDay,
+} from "./storage";
+import { createDayOverride, getEffectiveDay, getProductionDay, CALENDAR_SOURCES } from "./productionCalendar";
+
+type Tab = "home" | "timesheet" | "stats" | "settings";
+const today = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+};
+const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}`;
+const dateObject = (date: string) => new Date(date + "T12:00:00");
+const dateLong = (date: string) => new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(dateObject(date));
+
+function App() {
+  const [tab, setTab] = useState<Tab>("home");
+  const [rates, setRates] = useState<PayRate[]>([]);
+  const [days, setDays] = useState<WorkDay[]>([]);
+  const [overrides, setOverrides] = useState<DayOverride[]>([]);
+  const [ready, setReady] = useState(false);
+  const [month, setMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [editing, setEditing] = useState<WorkDay | null>(null);
+  const [error, setError] = useState("");
+  const [date, setDate] = useState(today());
+  const [start, setStart] = useState("08:00");
+  const [end, setEnd] = useState("17:00");
+  const [dayType, setDayType] = useState<DayType>("workday");
+  const [workRate, setWorkRate] = useState("0.00");
+  const [specialRate, setSpecialRate] = useState("0.00");
+  const [effectiveFrom, setEffectiveFrom] = useState(today());
+  const [overrideType, setOverrideType] = useState<DayType>("workday");
+  const [overrideNote, setOverrideNote] = useState("");
+  const [backupStatus, setBackupStatus] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const backupInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]).then(([r, d, o]) => {
+      setRates(r); setDays(d); setOverrides(o);
+      const latest = [...r].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+      if (latest) {
+        setWorkRate((latest.workdayRateCents / 100).toFixed(2));
+        setSpecialRate((latest.specialRateCents / 100).toFixed(2));
+      }
+      setReady(true);
+    }).catch(() => setError("Не удалось открыть локальную базу данных."));
+  }, []);
+
+  const currentMonthDays = days.filter((d) => d.date.startsWith(monthKey(month)));
+  const totalMonthCents = currentMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
+  const totalMonthMinutes = currentMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
+  const totalAllCents = days.reduce((sum, d) => sum + d.earningsCents, 0);
+  const totalAllMinutes = days.reduce((sum, d) => sum + d.durationMinutes, 0);
+  const selectedProductionDay = selectedDate ? getProductionDay(selectedDate) : null;
+  const selectedEffectiveDay = selectedDate ? getEffectiveDay(selectedDate, overrides) : null;
+  const selectedOverride = selectedDate ? overrides.find((item) => item.date === selectedDate) : undefined;
+  const selectedWorkDay = selectedDate ? days.find((item) => item.date === selectedDate) : undefined;
+
+  function openNew(selected = today()) {
+    setEditing(null); setDate(selected); setStart("08:00"); setEnd("17:00");
+    setDayType(getEffectiveDay(selected, overrides).dayType);
+    setError(""); setSelectedDate(null); setEditorOpen(true);
+  }
+  function openEdit(day: WorkDay) {
+    setEditing(day); setDate(day.date); setStart(day.startTime); setEnd(day.endTime);
+    setDayType(day.dayType); setError(""); setSelectedDate(null); setEditorOpen(true);
+  }
+  function openCalendarDay(selected: string) {
+    setSelectedDate(selected);
+    const current = overrides.find((item) => item.date === selected);
+    const effective = getEffectiveDay(selected, overrides);
+    setOverrideType(effective.dayType);
+    setOverrideNote(current?.note ?? "");
+    setError("");
+  }
+
+  async function submitDay() {
+    try {
+      const minutes = durationMinutes(start, end);
+      if (days.some((d) => d.date === date && d.id !== editing?.id)) {
+        setError("На эту дату уже есть смена. Открой её из табеля для редактирования."); return;
+      }
+      const keepOriginalRate = Boolean(editing && editing.date === date && editing.dayType === dayType);
+      const rate = keepOriginalRate ? undefined : rateForDate(rates, date);
+      if (!keepOriginalRate && !rate) { setError("Для этой даты нет настроенного тарифа."); return; }
+      const rateCents = keepOriginalRate ? editing!.appliedRateCents : hourlyRateCents(rate!, dayType);
+      const record: WorkDay = {
+        id: editing?.id ?? crypto.randomUUID(), date, startTime: start, endTime: end,
+        durationMinutes: minutes, dayType, appliedRateCents: rateCents,
+        earningsCents: calculateEarningsCents(minutes, rateCents),
+        payRateId: keepOriginalRate ? editing!.payRateId : rate!.id,
+        createdAt: editing?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString(),
+      };
+      await saveWorkDay(record);
+      setDays((old) => [record, ...old.filter((d) => d.id !== record.id)].sort((a, b) => b.date.localeCompare(a.date)));
+      setEditorOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось сохранить смену.");
+    }
+  }
+
+  async function submitRate() {
+    const work = Math.round(Number(workRate.replace(",", ".")) * 100);
+    const special = Math.round(Number(specialRate.replace(",", ".")) * 100);
+    if (!effectiveFrom || !Number.isFinite(work) || !Number.isFinite(special) || work < 0 || special < 0) {
+      setError("Укажи дату и корректные тарифы."); return;
+    }
+    if (rates.some((r) => r.effectiveFrom === effectiveFrom)) {
+      setError("На эту дату уже существует версия тарифов."); return;
+    }
+    const version: PayRate = {
+      id: crypto.randomUUID(), effectiveFrom, workdayRateCents: work,
+      specialRateCents: special, createdAt: new Date().toISOString(),
+    };
+    await saveRate(version);
+    setRates((old) => [...old, version].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)));
+    setError("");
+  }
+
+
+  async function handleExportBackup() {
+    try {
+      setBackupBusy(true);
+      const backup = await exportBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `workpay-backup-${today()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setBackupStatus("Резервная копия подготовлена и сохранена.");
+    } catch {
+      setBackupStatus("Не удалось создать резервную копию.");
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function handleImportBackup(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      setBackupBusy(true);
+      const parsed: unknown = JSON.parse(await file.text());
+      if (!window.confirm("Восстановить данные из этой копии? Текущие данные будут заменены. Перед заменой WorkPay сохранит внутреннюю резервную точку.")) return;
+      await restoreBackup(parsed);
+      const [nextRates, nextDays, nextOverrides] = await Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]);
+      setRates(nextRates);
+      setDays(nextDays);
+      setOverrides(nextOverrides);
+      const latest = [...nextRates].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+      if (latest) {
+        setWorkRate((latest.workdayRateCents / 100).toFixed(2));
+        setSpecialRate((latest.specialRateCents / 100).toFixed(2));
+      }
+      setBackupStatus("Данные успешно восстановлены.");
+    } catch (e) {
+      setBackupStatus(e instanceof Error ? e.message : "Не удалось восстановить резервную копию.");
+    } finally {
+      setBackupBusy(false);
+      input.value = "";
+    }
+  }
+
+  async function saveOverride() {
+    if (!selectedDate) return;
+    const value = createDayOverride(selectedDate, overrideType, overrideNote);
+    await saveDayOverride(value);
+    setOverrides((old) => [...old.filter((item) => item.date !== selectedDate), value]);
+    setSelectedDate(null);
+  }
+  async function resetOverride() {
+    if (!selectedDate) return;
+    await deleteDayOverride(selectedDate);
+    setOverrides((old) => old.filter((item) => item.date !== selectedDate));
+    setOverrideType(getProductionDay(selectedDate).dayType);
+    setOverrideNote("");
+  }
+
+  const nav = [
+    { id: "home" as const, label: "Главная", icon: House },
+    { id: "timesheet" as const, label: "Табель", icon: CalendarDays },
+    { id: "stats" as const, label: "Статистика", icon: ChartNoAxesCombined },
+    { id: "settings" as const, label: "Настройки", icon: Settings2 },
+  ];
+  const activeTitle = nav.find((n) => n.id === tab)?.label ?? "WorkPay";
+
+  if (!ready) return <main className="loading"><div className="brand-mark">W</div><span>Открываем WorkPay…</span>{error && <p className="error">{error}</p>}</main>;
+
+  return (
+    <div className="app-shell">
+      <header className="topbar"><div className="brand"><div className="brand-mark">W</div><span>WorkPay</span></div><span className="topbar-context">{activeTitle}</span></header>
+      <main className="content">
+        {tab === "home" && <>
+          <div className="eyebrow">{new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(new Date())}</div>
+          <section className="hero-card"><div className="hero-top"><span>Начислено в этом месяце</span><Wallet size={19}/></div><div className="hero-amount">{formatMoney(totalMonthCents)}</div><div className="hero-foot"><span>{formatDuration(totalMonthMinutes)} отработано</span><span>{currentMonthDays.length} смен</span></div></section>
+          <div className="section-heading"><h2>Быстрый обзор</h2><span>Текущий месяц</span></div>
+          <div className="metric-grid"><div className="metric-card"><Clock3/><span>Рабочее время</span><strong>{formatDuration(totalMonthMinutes)}</strong></div><div className="metric-card"><CalendarDays/><span>Рабочие смены</span><strong>{currentMonthDays.length}</strong></div></div>
+          <button className="primary-button add-main" onClick={() => openNew()}><CirclePlus size={19}/> Добавить рабочий день</button>
+          <div className="section-heading"><h2>Последние смены</h2><button className="text-button" onClick={() => setTab("timesheet")}>Все смены</button></div>
+          <div className="shift-list">{days.slice(0, 3).map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{days.length === 0 && <EmptyState text="Пока нет рабочих смен. Добавь первую запись."/>}</div>
+          <div className="privacy-note"><ShieldCheck size={16}/> Данные хранятся на этом устройстве</div>
+        </>}
+        {tab === "timesheet" && <>
+          <div className="month-switch"><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth()-1, 1))}><ChevronLeft/></button><h1>{monthLabel(month)}</h1><button className="icon-button" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth()+1, 1))}><ChevronRight/></button></div>
+          <Calendar month={month} days={days} overrides={overrides} onSelect={openCalendarDay}/>
+          <div className="calendar-legend"><span><i className="legend-worked"/>Отработано</span><span><i className="legend-weekend"/>Выходной</span><span><i className="legend-holiday"/>Праздник</span><span><i className="legend-transfer"/>Перенос</span></div>
+          <div className="month-summary"><div><span>Начислено</span><strong>{formatMoney(totalMonthCents)}</strong></div><div><span>Время</span><strong>{formatDuration(totalMonthMinutes)}</strong></div><div><span>Смен</span><strong>{currentMonthDays.length}</strong></div></div>
+          <div className="section-heading"><h2>Смены за месяц</h2><span>{currentMonthDays.length}</span></div>
+          <div className="shift-list">{currentMonthDays.map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{currentMonthDays.length === 0 && <EmptyState text="В этом месяце смен пока нет."/>}</div>
+          <button className="primary-button add-main" onClick={() => openNew()}><CirclePlus size={19}/> Добавить рабочий день</button>
+        </>}
+        {tab === "stats" && <>
+          <div className="eyebrow">Вся история WorkPay</div><h1 className="page-title">Статистика</h1>
+          <section className="hero-card compact"><span>Всего начислено</span><div className="hero-amount">{formatMoney(totalAllCents)}</div><span>{formatDuration(totalAllMinutes)} · {days.length} смен</span></section>
+          <div className="section-heading"><h2>По месяцам</h2><span>Начисления</span></div>
+          <div className="stats-list">{Array.from(new Set(days.map((d) => d.date.slice(0, 7)))).sort().reverse().map((key) => {
+            const rows = days.filter((d) => d.date.startsWith(key));
+            return <div className="stats-row" key={key}><div><strong>{monthLabel(dateObject(key + "-15"))}</strong><span>{rows.length} смен · {formatDuration(rows.reduce((a, d) => a + d.durationMinutes, 0))}</span></div><b>{formatMoney(rows.reduce((a, d) => a + d.earningsCents, 0))}</b></div>;
+          })}{days.length === 0 && <EmptyState text="Статистика появится после первой смены."/>}</div>
+        </>}
+        {tab === "settings" && <>
+          <div className="eyebrow">WorkPay</div><h1 className="page-title">Настройки</h1>
+          <section className="settings-card"><div className="settings-title"><Wallet/><div><strong>Почасовые тарифы</strong><span>BYN · Br за час</span></div></div>
+            <label>Рабочие дни, Br/ч<input inputMode="decimal" value={workRate} onChange={(e) => setWorkRate(e.target.value)}/></label>
+            <label>Выходные и праздники, Br/ч<input inputMode="decimal" value={specialRate} onChange={(e) => setSpecialRate(e.target.value)}/></label>
+            <label>Дата вступления в силу<input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)}/></label>
+            <button className="primary-button" onClick={submitRate}>Сохранить новую версию тарифов</button>{error && <p className="error">{error}</p>}
+          </section>
+          <section className="settings-card"><div className="settings-title"><CalendarDays/><div><strong>Производственный календарь</strong><span>Беларусь · 2026–2027</span></div></div>
+            <p className="muted">Календарь Беларуси используется как ориентир. Тип каждой даты можно изменить отдельно в табеле. Для других лет показываются только стандартные субботы и воскресенья, пока не добавлены официальные данные.</p>
+            <div className="calendar-source-row"><span>2026</span><a href={CALENDAR_SOURCES[2026]} target="_blank" rel="noreferrer">Источник календаря <Download size={13}/></a></div>
+            <div className="calendar-source-row"><span>2027</span><a href={CALENDAR_SOURCES[2027]} target="_blank" rel="noreferrer">Источник календаря <Download size={13}/></a></div>
+          </section>
+          <section className="settings-card"><div className="settings-title"><Download/><div><strong>Резервная копия</strong><span>Экспорт и восстановление данных</span></div></div>
+            <p className="muted">Сохраняется история тарифов, рабочие смены и личные корректировки календаря. Перед восстановлением текущая база автоматически сохраняется во внутреннюю резервную точку.</p>
+            <button className="primary-button" disabled={backupBusy} onClick={handleExportBackup}><Download size={16}/>{backupBusy?"Подготовка…":"Экспортировать резервную копию"}</button>
+            <input ref={backupInputRef} className="file-input-hidden" type="file" accept="application/json,.json" onChange={handleImportBackup}/>
+            <button className="secondary-button" disabled={backupBusy} onClick={()=>backupInputRef.current?.click()}>Выбрать файл для восстановления</button>
+            {backupStatus && <p className="backup-status">{backupStatus}</p>}
+          </section>
+          <section className="settings-card"><div className="settings-title"><ShieldCheck/><div><strong>История тарифов</strong><span>Старые версии не удаляются</span></div></div>
+            {[...rates].sort((a,b)=>b.effectiveFrom.localeCompare(a.effectiveFrom)).map((r)=><div className="rate-history" key={r.id}><span>С {dateLong(r.effectiveFrom)}</span><b>{formatMoney(r.workdayRateCents)} / {formatMoney(r.specialRateCents)}</b></div>)}
+          </section>
+        </>}
+      </main>
+      <nav className="bottom-nav">{nav.map((item) => {const Icon = item.icon;return <button key={item.id} className={tab===item.id?"nav-item active":"nav-item"} onClick={() => setTab(item.id)}><Icon size={20}/><span>{item.label}</span></button>;})}</nav>
+
+      {selectedDate && selectedEffectiveDay && selectedProductionDay && <div className="modal-backdrop" onMouseDown={(e) => {if(e.target===e.currentTarget)setSelectedDate(null);}}>
+        <section className="editor-sheet day-sheet"><div className="sheet-handle"/><div className="sheet-heading"><div><span className="eyebrow">Календарь Беларуси</span><h2>{dateLong(selectedDate)}</h2></div><button className="icon-button" onClick={() => setSelectedDate(null)}><X/></button></div>
+          <div className="calendar-day-info"><strong>{selectedEffectiveDay.dayType==="workday"?"Рабочий день":"Выходной / праздник"}</strong><span>{selectedEffectiveDay.label || (selectedEffectiveDay.kind==="weekend"?"Обычный выходной":"По производственному календарю")}</span>
+            {selectedProductionDay.official && <small>Производственный календарь {selectedDate.slice(0,4)}</small>}
+            {!selectedProductionDay.official && <small className="warning-text">Для этого года нет загруженного официального календаря.</small>}
+          </div>
+          {selectedWorkDay && <button className="shift-existing" onClick={() => openEdit(selectedWorkDay)}><Clock3 size={16}/> Смена: {selectedWorkDay.startTime}–{selectedWorkDay.endTime} · {formatMoney(selectedWorkDay.earningsCents)}</button>}
+          <div className="override-heading"><strong>Личная корректировка</strong><span>Меняет только эту дату</span></div>
+          <label>Тип дня<select value={overrideType} onChange={(e)=>setOverrideType(e.target.value as DayType)}><option value="workday">Рабочий день</option><option value="special">Выходной / праздник</option></select></label>
+          <label>Комментарий<input value={overrideNote} onChange={(e)=>setOverrideNote(e.target.value)} placeholder="Например, работал вместо выходного"/></label>
+          <button className="primary-button" onClick={saveOverride}><CalendarCheck size={17}/> Сохранить корректировку</button>
+          {selectedOverride && <button className="secondary-button" onClick={resetOverride}><RotateCcw size={16}/> Вернуть производственный календарь</button>}
+          {!selectedWorkDay && <button className="secondary-button" onClick={() => openNew(selectedDate)}><CirclePlus size={17}/> Добавить рабочую смену</button>}
+        </section>
+      </div>}
+
+      {editorOpen && <div className="modal-backdrop" onMouseDown={(e) => {if(e.target===e.currentTarget)setEditorOpen(false);}}>
+        <section className="editor-sheet"><div className="sheet-handle"/><div className="sheet-heading"><div><span className="eyebrow">{editing?"Редактирование":"Новая запись"}</span><h2>Рабочий день</h2></div><button className="icon-button" onClick={() => setEditorOpen(false)}><X/></button></div>
+          <label>Дата<input type="date" value={date} onChange={(e) => {setDate(e.target.value);setDayType(getEffectiveDay(e.target.value, overrides).dayType);}}/></label>
+          <div className="form-grid"><label>Начало<input type="time" value={start} onChange={(e)=>setStart(e.target.value)}/></label><label>Окончание<input type="time" value={end} onChange={(e)=>setEnd(e.target.value)}/></label></div>
+          <label>Тип дня<select value={dayType} onChange={(e)=>setDayType(e.target.value as DayType)}><option value="workday">Рабочий день</option><option value="special">Выходной / праздник</option></select></label>
+          <div className="preview-box"><span>Предварительное начисление</span><strong>{(() => {try {const mins=durationMinutes(start,end);const keep=Boolean(editing&&editing.date===date&&editing.dayType===dayType);const rate=keep?undefined:rateForDate(rates,date);const cents=keep?editing!.appliedRateCents:rate?hourlyRateCents(rate,dayType):null;return cents===null?"Нет тарифа":formatMoney(calculateEarningsCents(mins,cents));}catch{return "—";}})()}</strong></div>
+          {error && <p className="error">{error}</p>}
+          <button className="primary-button" onClick={submitDay}>{editing?"Сохранить изменения":"Сохранить рабочий день"}</button>
+          {editing && <button className="danger-button" onClick={async()=>{if(confirm("Удалить эту рабочую смену?")){await deleteWorkDay(editing.id);setDays((old)=>old.filter((d)=>d.id!==editing.id));setEditorOpen(false);}}}><Trash2 size={16}/> Удалить смену</button>}
+        </section>
+      </div>}
+    </div>
+  );
+}
+
+function ShiftRow({day,onClick}:{day:WorkDay;onClick:()=>void}) {
+  return <button className="shift-row" onClick={onClick}><div className="shift-date"><strong>{dateObject(day.date).getDate()}</strong><span>{new Intl.DateTimeFormat("ru-RU",{month:"short"}).format(dateObject(day.date))}</span></div><div className="shift-info"><strong>{day.startTime}–{day.endTime}</strong><span>{day.dayType==="workday"?"Рабочий день":"Выходной / праздник"} · {formatDuration(day.durationMinutes)}</span></div><b>{formatMoney(day.earningsCents)}</b><Pencil size={15} className="edit-icon"/></button>;
+}
+
+function Calendar({month,days,overrides,onSelect}:{month:Date;days:WorkDay[];overrides:DayOverride[];onSelect:(date:string)=>void}) {
+  const first = new Date(month.getFullYear(),month.getMonth(),1);
+  const offset = (first.getDay()+6)%7;
+  const count = new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+  const cells: Array<number|null> = [...Array(offset).fill(null),...Array.from({length:count},(_,i)=>i+1)];
+  while(cells.length%7)cells.push(null);
+  const worked = new Map(days.map((d)=>[d.date,d]));
+  return <section className="calendar-card"><div className="calendar-grid weekdays">{["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((d)=><span key={d}>{d}</span>)}</div><div className="calendar-grid">{cells.map((day,i)=>{if(!day)return <span key={"blank"+i}/>;const dateKey=`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;const entry=worked.get(dateKey);const cal=getEffectiveDay(dateKey,overrides);const classes=["calendar-day",entry?"has-entry":"",cal.kind==="weekend"?"is-weekend":"",cal.kind==="holiday"?"is-holiday":"",cal.kind==="transferred-workday"||cal.kind==="transferred-day-off"?"is-transfer":"",cal.kind==="manual"?"is-manual":""].filter(Boolean).join(" ");return <button key={dateKey} className={classes} onClick={()=>onSelect(dateKey)} title={cal.label || cal.kind}><span>{day}</span>{entry&&<i/>}{cal.kind==="transferred-workday"&&<b>Р</b>}{cal.kind==="manual"&&<b>М</b>}</button>;})}</div></section>;
+}
+function EmptyState({text}:{text:string}) {return <div className="empty-state">{text}</div>;}
+export default App;
