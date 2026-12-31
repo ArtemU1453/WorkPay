@@ -3,6 +3,7 @@ import {
   calculateEarningsCents,
   durationMinutes,
   hourlyRateCents,
+  parseMoneyToCents,
   rateForDate,
 } from "./calculations";
 import type { PayRate } from "./types";
@@ -51,4 +52,22 @@ describe("calculateEarningsCents", () => {
   it("rounds each shift to the nearest kopeck", () => {
     expect(calculateEarningsCents(1, 100)).toBe(2);
   });
+});
+
+describe("parseMoneyToCents", () => {
+  it.each([
+    ["16,00", 1600],
+    ["17.00", 1700],
+    ["16", 1600],
+    ["16,5", 1650],
+    [" 1 234,56 ", 123456],
+    ["1 234,56", 123456],
+  ])("parses %s as kopecks", (input, expected) => {
+    expect(parseMoneyToCents(input)).toBe(expected);
+  });
+
+  it.each(["", " ", "16,000", "16.2.1", "16,2.1", "-16,00", "abc", "16 Br", ",50"])(
+    "rejects invalid amount %s",
+    (input) => expect(parseMoneyToCents(input)).toBeNull(),
+  );
 });

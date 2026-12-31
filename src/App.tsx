@@ -7,7 +7,7 @@ import {
 import type { DayOverride, DayType, PayRate, WorkDay } from "./types";
 import {
   calculateEarningsCents, durationMinutes, formatDuration, formatMoney,
-  hourlyRateCents, monthLabel, rateForDate,
+  hourlyRateCents, monthLabel, parseMoneyToCents, rateForDate,
 } from "./calculations";
 import {
   deleteDayOverride, deleteWorkDay, loadDayOverrides, loadRates, loadWorkDays,
@@ -114,14 +114,12 @@ function App() {
   }
 
   async function submitRate() {
-    const workValue = workRate.trim().replace(",", ".");
-    const specialValue = specialRate.trim().replace(",", ".");
-    const moneyPattern = /^\\d+(?:\\.\\d{1,2})?$/;
-    if (!effectiveFrom || !moneyPattern.test(workValue) || !moneyPattern.test(specialValue)) {
-      setError("Укажи дату и тарифы в формате 0.00 или 0,00."); return;
+    const work = parseMoneyToCents(workRate);
+    const special = parseMoneyToCents(specialRate);
+    if (!effectiveFrom || work === null || special === null) {
+      setError("Введи оба тарифа числом: например 16,00 или 16.00. Допускается не более двух знаков после разделителя.");
+      return;
     }
-    const work = Math.round(Number(workValue) * 100);
-    const special = Math.round(Number(specialValue) * 100);
     if (rates.some((r) => r.effectiveFrom === effectiveFrom)) {
       setError("На эту дату уже существует версия тарифов."); return;
     }
