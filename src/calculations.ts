@@ -1,5 +1,13 @@
 import type { DayType, PayRate } from "./types";
 
+export function parseMoneyToCents(input: string): number | null {
+  const normalized = input.trim().replace(/[\s\u00a0\u202f]/g, "");
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(normalized)) return null;
+  const [whole, fraction = ""] = normalized.split(/[.,]/);
+  const value = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(value) ? value : null;
+}
+
 export function durationMinutes(start: string, end: string): number {
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em] = end.split(":").map(Number);
