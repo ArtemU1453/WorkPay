@@ -260,3 +260,13 @@ input, select { font-size: max(16px, 1rem); }
     min-width: 0;
   }
 }
+
+
+.vacation-card{border-color:rgba(105,214,161,.24)}
+.vacation-card .form-grid{margin:8px 0}
+.vacation-card input[type="date"]{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.vacation-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-top:1px solid var(--line);min-width:0}
+.vacation-row-icon{width:34px;height:34px;flex:none;border-radius:11px;display:grid;place-items:center;background:rgba(105,214,161,.1);color:var(--green)}
+.vacation-row-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
+.vacation-row-info strong{font-size:12px}.vacation-row-info span{font-size:11px;color:var(--muted)}
+.vacation-row>b{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
