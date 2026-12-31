@@ -1,4 +1,4 @@
-const CACHE_NAME = "workpay-shell-v3";
+const CACHE_NAME = "workpay-shell-v4";
 const BASE_URL = self.registration.scope;
 const APP_SHELL = [
   BASE_URL,
@@ -11,7 +11,6 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
   );
 });
 
