@@ -28,12 +28,12 @@ const normalizeTimeInput = (value: string): string | null => {
   const raw = value.trim();
   let hours: number;
   let minutes: number;
-  if (/^\\d{3,4}$/.test(raw)) {
+  if (/^\d{3,4}$/.test(raw)) {
     const digits = raw.padStart(4, "0");
     hours = Number(digits.slice(0, 2));
     minutes = Number(digits.slice(2));
   } else {
-    const match = raw.match(/^(\\d{1,2}):([0-5]\\d)$/);
+    const match = raw.match(/^(\d{1,2}):([0-5]\d)$/);
     if (!match) return null;
     hours = Number(match[1]);
     minutes = Number(match[2]);
