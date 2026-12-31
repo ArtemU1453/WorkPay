@@ -301,27 +301,6 @@ function App() {
     setVacations((old)=>old.filter((v)=>v.id!==id));
   }
 
-  async function recalculateZeroWorkdayEarnings() {
-    const candidates = days.filter((day) => day.dayType === "workday" && day.earningsCents === 0);
-    if (!candidates.length) return;
-    if (!window.confirm(`Пересчитать оплату для ${candidates.length} рабочих смен с нулевым начислением? Для дат до первой версии тарифа будет применён самый ранний сохранённый рабочий тариф. Выходные и праздники не изменятся.`)) return;
-    try {
-      const sortedRates = [...rates].sort((a,b)=>a.effectiveFrom.localeCompare(b.effectiveFrom));
-      if (!sortedRates.length) { setError("Сначала сохрани тариф в настройках."); return; }
-      const updated = candidates.map((day) => {
-        const rate = rateForDate(rates, day.date) ?? sortedRates[0];
-        const rateCents = rate.workdayRateCents;
-        return { ...day, appliedRateCents: rateCents, earningsCents: calculateEarningsCents(day.durationMinutes, rateCents), payRateId: rate.id, updatedAt: new Date().toISOString() };
-      });
-      await Promise.all(updated.map((day)=>saveWorkDay(day)));
-      const byId = new Map(updated.map((day)=>[day.id,day]));
-      setDays((old)=>old.map((day)=>byId.get(day.id) ?? day));
-      setError("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Не удалось пересчитать оплату смен.");
-    }
-  }
-
   async function submitRate() {
     const work = parseMoneyToCents(workRate);
     const special = parseMoneyToCents(specialRate);
@@ -613,10 +592,6 @@ function App() {
             <button className="secondary-button" disabled={backupBusy} onClick={()=>backupInputRef.current?.click()}>Выбрать файл для восстановления</button>
             {hasSafetyBackup && <button className="secondary-button" disabled={backupBusy} onClick={handleRestoreSafetyBackup}>Вернуть данные до последнего восстановления</button>}
             {backupStatus && <p className="backup-status">{backupStatus}</p>}
-          </section>
-          <section className="settings-card"><div className="settings-title"><Wallet/><div><strong>Проверка начислений</strong><span>Исправление рабочих смен с нулевой оплатой</span></div></div>
-            <p className="muted">Найдено рабочих смен с начислением 0,00 Br: {days.filter((day)=>day.dayType==="workday"&&day.earningsCents===0).length}. Пересчёт использует тариф, действовавший на дату смены; если дата раньше первой версии, возьмёт самый ранний сохранённый тариф. Выходные и праздники не меняются.</p>
-            <button className="secondary-button" disabled={!days.some((day)=>day.dayType==="workday"&&day.earningsCents===0)||rates.length===0} onClick={recalculateZeroWorkdayEarnings}>Пересчитать нулевые начисления</button>
           </section>
           <section className="settings-card"><div className="settings-title"><ShieldCheck/><div><strong>История тарифов</strong><span>Старые версии не удаляются</span></div></div>
             {[...rates].sort((a,b)=>b.effectiveFrom.localeCompare(a.effectiveFrom)).map((r)=><div className="rate-history" key={r.id}><span>С {dateLong(r.effectiveFrom)}</span><b>{formatMoney(r.workdayRateCents)} / {formatMoney(r.specialRateCents)}</b></div>)}
