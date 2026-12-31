@@ -583,7 +583,7 @@ function App() {
           <section className="settings-card"><div className="settings-title"><Wallet/><div><strong>Почасовые тарифы</strong><span>BYN · Br за час</span></div></div>
             <label>Рабочие дни, Br/ч<input inputMode="decimal" value={workRate} onChange={(e) => setWorkRate(e.target.value)}/></label>
             <label>Выходные и праздники, Br/ч<input inputMode="decimal" value={specialRate} onChange={(e) => setSpecialRate(e.target.value)}/></label>
-            <label>Дата вступления в силу<input type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)}/></label>
+            <label>Дата вступления в силу<input className="rate-effective-date" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)}/></label>
             <button className="primary-button" onClick={submitRate}>Сохранить новую версию тарифов</button>{error && <p className="error">{error}</p>}
           </section>
           <section className="settings-card"><div className="settings-title"><CalendarDays/><div><strong>Производственный календарь</strong><span>Беларусь · 2026–2027</span></div></div>
