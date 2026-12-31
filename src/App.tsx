@@ -486,29 +486,32 @@ function App() {
                 <strong>{formatMoney(totalAllCents)}</strong>
               </div>
             </section>
-            <div className="section-heading"><h2>По годам</h2><span>{new Set(days.map(d=>d.date.slice(0,4))).size} лет</span></div>
-            <div className="stats-list">{Array.from(new Set(days.map((d)=>Number(d.date.slice(0,4))))).sort((a,b)=>b-a).map((year)=>{
+            <div className="stats-row bonus-stats-row"><div><strong>Премии за всё время</strong><span>Отдельно от начислений за смены</span></div><b>{formatMoney(payments.reduce((sum,p)=>sum+p.bonusCents,0))}</b></div>
+            <div className="section-heading"><h2>По годам</h2><span>{new Set([...days.map(d=>d.date.slice(0,4)),...payments.map(p=>p.month.slice(0,4))]).size} лет</span></div>
+            <div className="stats-list">{Array.from(new Set([...days.map((d)=>Number(d.date.slice(0,4))),...payments.map((p)=>Number(p.month.slice(0,4)))] )).sort((a,b)=>b-a).map((year)=>{
               const yearRows=days.filter((d)=>d.date.startsWith(String(year)));
               const yearCents=yearRows.reduce((sum,d)=>sum+d.earningsCents,0);
               const yearMinutes=yearRows.reduce((sum,d)=>sum+d.durationMinutes,0);
+              const yearBonus=payments.filter((p)=>p.month.startsWith(String(year))).reduce((sum,p)=>sum+p.bonusCents,0);
               const isExpanded=expandedStatsYear===year;
-              const monthKeys=Array.from(new Set(yearRows.map((d)=>d.date.slice(0,7)))).sort().reverse();
+              const monthKeys=Array.from(new Set([...yearRows.map((d)=>d.date.slice(0,7)),...payments.filter((p)=>p.month.startsWith(String(year))).map((p)=>p.month)])).sort().reverse();
               return <section className="stats-year" key={year}>
                 <button className="stats-row stats-year-row" aria-expanded={isExpanded} onClick={()=>setExpandedStatsYear(isExpanded?null:year)}>
-                  <div><strong>{year}</strong><span>{formatDuration(yearMinutes)} · {yearRows.length} смен</span></div>
+                  <div><strong>{year}</strong><span>{formatDuration(yearMinutes)} · {yearRows.length} смен · премии {formatMoney(yearBonus)}</span></div>
                   <b>{formatMoney(yearCents)}</b><ChevronRight className={isExpanded?"stats-chevron expanded":"stats-chevron"}/>
                 </button>
                 {isExpanded&&<div className="stats-month-list">{monthKeys.map((key)=>{
                   const rows=yearRows.filter((d)=>d.date.startsWith(key));
                   const cents=rows.reduce((sum,d)=>sum+d.earningsCents,0);
                   const minutes=rows.reduce((sum,d)=>sum+d.durationMinutes,0);
+                  const bonus=payments.find((p)=>p.month===key)?.bonusCents??0;
                   return <button className="stats-row stats-month-row" key={key} onClick={()=>setSelectedStatsMonth(key)}>
-                    <div><strong>{monthLabel(dateObject(key+"-15"))}</strong><span>{formatDuration(minutes)} · {rows.length} смен</span></div>
+                    <div><strong>{monthLabel(dateObject(key+"-15"))}</strong><span>{formatDuration(minutes)} · {rows.length} смен · премия {formatMoney(bonus)}</span></div>
                     <b>{formatMoney(cents)}</b><ChevronRight className="stats-chevron"/>
                   </button>;
                 })}</div>}
               </section>;
-            })}{days.length===0&&<EmptyState text="Статистика появится после первой смены."/>}</div>
+            })}{days.length===0&&payments.length===0&&<EmptyState text="Статистика появится после первых начислений или премии."/>}</div>
           </>}
         </>}
         {tab === "settings" && <>
