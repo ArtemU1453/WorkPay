@@ -1,4 +1,5 @@
 export type DayType = "workday" | "special";
+export type CalendarKind = "workday" | "weekend" | "holiday" | "transferred-workday" | "transferred-day-off" | "manual";
 
 export interface PayRate {
   id: string;
@@ -25,6 +26,14 @@ export interface WorkDay {
 export interface CalendarDay {
   date: string;
   dayType: DayType;
+  kind: CalendarKind;
   label?: string;
-  source: "production" | "manual";
+  official: boolean;
+}
+
+export interface DayOverride {
+  date: string;
+  dayType: DayType;
+  note?: string;
+  updatedAt: string;
 }
