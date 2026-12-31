@@ -421,7 +421,7 @@ input, select { font-size: max(16px, 1rem); }
   -webkit-appearance: none;
   appearance: none;
 }
-.settings-card .rate-date-shell, .vacation-panel-content .rate-date-shell:focus-within {
+.settings-card .rate-date-shell:focus-within, .vacation-panel-content .rate-date-shell:focus-within {
   border-color: var(--green);
   outline: 2px solid rgba(105,214,161,.18);
   outline-offset: 1px;
