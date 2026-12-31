@@ -95,7 +95,6 @@ function App() {
   const totalMonthCents = currentMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
   const totalMonthMinutes = currentMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
   const totalAllCents = days.reduce((sum, d) => sum + d.earningsCents, 0);
-  const totalAllMinutes = days.reduce((sum, d) => sum + d.durationMinutes, 0);
   const selectedProductionDay = selectedDate ? getProductionDay(selectedDate) : null;
   const selectedEffectiveDay = selectedDate ? getEffectiveDay(selectedDate, overrides) : null;
   const selectedOverride = selectedDate ? overrides.find((item) => item.date === selectedDate) : undefined;
