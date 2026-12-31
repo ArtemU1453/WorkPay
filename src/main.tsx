@@ -15,21 +15,14 @@ if ("serviceWorker" in navigator) {
         updateViaCache: "none"
       });
 
-      // Check for a newly published version whenever the app starts or returns
-      // to the foreground. This also works for an app launched from the iPhone
-      // Home Screen.
+      // Download new versions when the app starts or returns to the foreground.
+      // The new worker waits until existing app windows are closed before taking
+      // control, so an update cannot reload an open form and discard unsaved input.
       await registration.update();
     } catch {
       // The app remains usable if update checks are temporarily unavailable.
     }
   };
-
-  let hasReloadedForController = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (hasReloadedForController) return;
-    hasReloadedForController = true;
-    window.location.reload();
-  });
 
   window.addEventListener("load", () => {
     void registerAndUpdate();
@@ -45,7 +38,8 @@ if ("serviceWorker" in navigator) {
     }
   });
 
-  // A fallback check for long-running sessions.
+  // A fallback check for long-running sessions. A downloaded worker activates
+  // only after the current app client is closed.
   window.setInterval(() => {
     if (document.visibilityState === "visible") {
       void registerAndUpdate();
