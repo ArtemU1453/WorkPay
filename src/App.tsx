@@ -33,6 +33,8 @@ function App() {
   const [ready, setReady] = useState(false);
   const [month, setMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [homeMonthOffset, setHomeMonthOffset] = useState<0 | -1>(0);
+  const [expandedStatsYear, setExpandedStatsYear] = useState<number | null>(new Date().getFullYear());
+  const [selectedStatsMonth, setSelectedStatsMonth] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [editing, setEditing] = useState<WorkDay | null>(null);
@@ -273,12 +275,46 @@ function App() {
         </>}
         {tab === "stats" && <>
           <div className="eyebrow">Вся история WorkPay</div><h1 className="page-title">Статистика</h1>
-          <section className="hero-card compact"><span>Всего начислено</span><div className="hero-amount">{formatMoney(totalAllCents)}</div><span>{formatDuration(totalAllMinutes)} · {days.length} смен</span></section>
-          <div className="section-heading"><h2>По месяцам</h2><span>Начисления</span></div>
-          <div className="stats-list">{Array.from(new Set(days.map((d) => d.date.slice(0, 7)))).sort().reverse().map((key) => {
-            const rows = days.filter((d) => d.date.startsWith(key));
-            return <div className="stats-row" key={key}><div><strong>{monthLabel(dateObject(key + "-15"))}</strong><span>{rows.length} смен · {formatDuration(rows.reduce((a, d) => a + d.durationMinutes, 0))}</span></div><b>{formatMoney(rows.reduce((a, d) => a + d.earningsCents, 0))}</b></div>;
-          })}{days.length === 0 && <EmptyState text="Статистика появится после первой смены."/>}</div>
+          {selectedStatsMonth ? (() => {
+            const rows = days.filter((d) => d.date.startsWith(selectedStatsMonth)).sort((a,b)=>b.date.localeCompare(a.date));
+            const cents = rows.reduce((sum,d)=>sum+d.earningsCents,0);
+            const minutes = rows.reduce((sum,d)=>sum+d.durationMinutes,0);
+            const label = monthLabel(dateObject(selectedStatsMonth + "-15"));
+            return <>
+              <button className="stats-back" onClick={()=>setSelectedStatsMonth(null)}><ChevronLeft size={17}/> Все годы</button>
+              <div className="eyebrow">{selectedStatsMonth.slice(0,4)} год</div>
+              <h2 className="stats-detail-title">{label}</h2>
+              <section className="hero-card compact"><span>Начислено за месяц</span><div className="hero-amount">{formatMoney(cents)}</div><span>{formatDuration(minutes)} · {rows.length} смен</span></section>
+              <div className="section-heading"><h2>Рабочие смены</h2><span>{rows.length}</span></div>
+              <div className="shift-list">{rows.map((d)=><ShiftRow key={d.id} day={d} onClick={()=>openEdit(d)}/>)}
+                {rows.length===0&&<EmptyState text="В этом месяце смен нет."/>}</div>
+            </>;
+          })() : <>
+            <section className="hero-card compact"><span>Всего начислено</span><div className="hero-amount">{formatMoney(totalAllCents)}</div><span>{formatDuration(totalAllMinutes)} · {days.length} смен</span></section>
+            <div className="section-heading"><h2>По годам</h2><span>{new Set(days.map(d=>d.date.slice(0,4))).size} лет</span></div>
+            <div className="stats-list">{Array.from(new Set(days.map((d)=>Number(d.date.slice(0,4))))).sort((a,b)=>b-a).map((year)=>{
+              const yearRows=days.filter((d)=>d.date.startsWith(String(year)));
+              const yearCents=yearRows.reduce((sum,d)=>sum+d.earningsCents,0);
+              const yearMinutes=yearRows.reduce((sum,d)=>sum+d.durationMinutes,0);
+              const isExpanded=expandedStatsYear===year;
+              const monthKeys=Array.from(new Set(yearRows.map((d)=>d.date.slice(0,7)))).sort().reverse();
+              return <section className="stats-year" key={year}>
+                <button className="stats-row stats-year-row" aria-expanded={isExpanded} onClick={()=>setExpandedStatsYear(isExpanded?null:year)}>
+                  <div><strong>{year}</strong><span>{formatDuration(yearMinutes)} · {yearRows.length} смен</span></div>
+                  <b>{formatMoney(yearCents)}</b><ChevronRight className={isExpanded?"stats-chevron expanded":"stats-chevron"}/>
+                </button>
+                {isExpanded&&<div className="stats-month-list">{monthKeys.map((key)=>{
+                  const rows=yearRows.filter((d)=>d.date.startsWith(key));
+                  const cents=rows.reduce((sum,d)=>sum+d.earningsCents,0);
+                  const minutes=rows.reduce((sum,d)=>sum+d.durationMinutes,0);
+                  return <button className="stats-row stats-month-row" key={key} onClick={()=>setSelectedStatsMonth(key)}>
+                    <div><strong>{monthLabel(dateObject(key+"-15"))}</strong><span>{formatDuration(minutes)} · {rows.length} смен</span></div>
+                    <b>{formatMoney(cents)}</b><ChevronRight className="stats-chevron"/>
+                  </button>;
+                })}</div>}
+              </section>;
+            })}{days.length===0&&<EmptyState text="Статистика появится после первой смены."/>}</div>
+          </>}
         </>}
         {tab === "settings" && <>
           <div className="eyebrow">WorkPay</div><h1 className="page-title">Настройки</h1>
