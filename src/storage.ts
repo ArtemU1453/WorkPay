@@ -150,8 +150,8 @@ function isNonNegativeSafeInteger(value: unknown): value is number {
 export function validateBackup(value: unknown): value is WorkPayBackup {
   if (!isRecord(value) || value.app !== "WorkPay" || value.schemaVersion !== 1 ||
       !isIsoTimestamp(value.exportedAt) || !isRecord(value.data)) return false;
-  const { rates, workDays, dayOverrides, payments = [] } = value.data;
-  if (!Array.isArray(rates) || !Array.isArray(workDays) || !Array.isArray(dayOverrides) || !Array.isArray(payments)) return false;
+  const { rates, workDays, dayOverrides, payments = [], vacations = [] } = value.data;
+  if (!Array.isArray(rates) || !Array.isArray(workDays) || !Array.isArray(dayOverrides) || !Array.isArray(payments) || !Array.isArray(vacations)) return false;
 
   const validRates = rates.every((r) => isRecord(r) && typeof r.id === "string" && r.id.length > 0 &&
     isIsoDate(r.effectiveFrom) && isNonNegativeSafeInteger(r.workdayRateCents) &&
