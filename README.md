@@ -1,5 +1,7 @@
 # WorkPay
 
+🚀 **Открыть приложение:** https://artemu1453.github.io/WorkPay/
+
 Mobile-first personal work-time and earnings tracker.
 
 ## Product rules
@@ -34,7 +36,6 @@ npm run build
 ```
 
 The app is built with React, TypeScript, Vite, and browser IndexedDB. It includes a web app manifest and service worker for installation and offline app-shell access. On iPhone, open the deployed site in Safari, use Share, then Add to Home Screen.
-
 
 ## GitHub Pages deployment
 
