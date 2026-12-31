@@ -1,10 +1,12 @@
-const CACHE_NAME = "workpay-shell-v5";
+const CACHE_NAME = "workpay-shell-v6";
 const BASE_URL = self.registration.scope;
 const APP_SHELL = [
   BASE_URL,
   new URL("index.html", BASE_URL).href,
   new URL("manifest.webmanifest", BASE_URL).href,
-  new URL("icons/workpay.svg", BASE_URL).href
+  new URL("icons/workpay.svg", BASE_URL).href,
+  new URL("icons/apple-touch-icon.png", BASE_URL).href,
+  new URL("icons/icon-192.png", BASE_URL).href
 ];
 
 self.addEventListener("install", (event) => {
