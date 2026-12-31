@@ -52,7 +52,17 @@ async function put<T>(storeName: string, value: T): Promise<void> {
     tx.objectStore(storeName).put(value);
     tx.oncomplete = () => { resolve(); db.close(); };
     tx.onerror = () => { reject(tx.error); db.close(); };
+    tx.onabort = () => { reject(tx.error ?? new Error("Операция с базой данных отменена.")); db.close(); };
   });
+}
+
+export async function requestPersistentStorage(): Promise<boolean | null> {
+  if (!navigator.storage?.persist) return null;
+  try {
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
 }
 
 export async function loadRates(): Promise<PayRate[]> {
@@ -80,6 +90,7 @@ export async function deleteDayOverride(date: string): Promise<void> {
     tx.objectStore("dayOverrides").delete(date);
     tx.oncomplete = () => { resolve(); db.close(); };
     tx.onerror = () => { reject(tx.error); db.close(); };
+    tx.onabort = () => { reject(tx.error ?? new Error("Удаление отменено.")); db.close(); };
   });
 }
 export async function deleteWorkDay(id: string): Promise<void> {
@@ -89,6 +100,7 @@ export async function deleteWorkDay(id: string): Promise<void> {
     tx.objectStore("workDays").delete(id);
     tx.oncomplete = () => { resolve(); db.close(); };
     tx.onerror = () => { reject(tx.error); db.close(); };
+    tx.onabort = () => { reject(tx.error ?? new Error("Удаление отменено.")); db.close(); };
   });
 }
 
@@ -96,36 +108,66 @@ export async function exportBackup(): Promise<WorkPayBackup> {
   const [rates, workDays, dayOverrides] = await Promise.all([
     all<PayRate>("rates"), all<WorkDay>("workDays"), all<DayOverride>("dayOverrides"),
   ]);
-  return {
-    app: "WorkPay",
-    schemaVersion: 1,
-    exportedAt: new Date().toISOString(),
-    data: { rates, workDays, dayOverrides },
-  };
+  return { app: "WorkPay", schemaVersion: 1, exportedAt: new Date().toISOString(), data: { rates, workDays, dayOverrides } };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function isIsoDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00.000Z");
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+function isIsoTimestamp(value: unknown): value is string {
+  return typeof value === "string" && !Number.isNaN(Date.parse(value));
+}
+function isTime(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+function unique(values: string[]): boolean { return new Set(values).size === values.length; }
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 export function validateBackup(value: unknown): value is WorkPayBackup {
-  if (!isRecord(value) || value.app !== "WorkPay" || value.schemaVersion !== 1 || !isRecord(value.data)) return false;
+  if (!isRecord(value) || value.app !== "WorkPay" || value.schemaVersion !== 1 ||
+      !isIsoTimestamp(value.exportedAt) || !isRecord(value.data)) return false;
   const { rates, workDays, dayOverrides } = value.data;
   if (!Array.isArray(rates) || !Array.isArray(workDays) || !Array.isArray(dayOverrides)) return false;
-  const validRates = rates.every((r) => isRecord(r) && typeof r.id === "string" &&
-    typeof r.effectiveFrom === "string" && Number.isInteger(r.workdayRateCents) &&
-    Number.isInteger(r.specialRateCents) && typeof r.createdAt === "string");
-  const validDays = workDays.every((d) => isRecord(d) && typeof d.id === "string" &&
-    typeof d.date === "string" && typeof d.startTime === "string" && typeof d.endTime === "string" &&
-    Number.isInteger(d.durationMinutes) && (d.dayType === "workday" || d.dayType === "special") &&
-    Number.isInteger(d.appliedRateCents) && Number.isInteger(d.earningsCents));
-  const validOverrides = dayOverrides.every((o) => isRecord(o) && typeof o.date === "string" &&
-    (o.dayType === "workday" || o.dayType === "special") && typeof o.updatedAt === "string");
-  return validRates && validDays && validOverrides;
+
+  const validRates = rates.every((r) => isRecord(r) && typeof r.id === "string" && r.id.length > 0 &&
+    isIsoDate(r.effectiveFrom) && isNonNegativeSafeInteger(r.workdayRateCents) &&
+    isNonNegativeSafeInteger(r.specialRateCents) && isIsoTimestamp(r.createdAt));
+  const validDays = workDays.every((d) => {
+    if (!isRecord(d) || typeof d.id !== "string" || !d.id || !isIsoDate(d.date) ||
+        !isTime(d.startTime) || !isTime(d.endTime) ||
+        (d.dayType !== "workday" && d.dayType !== "special") ||
+        !isNonNegativeSafeInteger(d.durationMinutes) || !isNonNegativeSafeInteger(d.appliedRateCents) ||
+        !isNonNegativeSafeInteger(d.earningsCents) ||
+        !(d.payRateId === null || (typeof d.payRateId === "string" && d.payRateId.length > 0)) ||
+        !isIsoTimestamp(d.createdAt) || !isIsoTimestamp(d.updatedAt)) return false;
+    const [sh, sm] = d.startTime.split(":").map(Number);
+    const [eh, em] = d.endTime.split(":").map(Number);
+    const minutes = eh * 60 + em - sh * 60 - sm;
+    return minutes > 0 && d.durationMinutes === minutes &&
+      d.earningsCents === Math.round((minutes * d.appliedRateCents) / 60);
+  });
+  const validOverrides = dayOverrides.every((o) => isRecord(o) && isIsoDate(o.date) &&
+    (o.dayType === "workday" || o.dayType === "special") &&
+    (o.note === undefined || typeof o.note === "string") && isIsoTimestamp(o.updatedAt));
+
+  if (!validRates || !validDays || !validOverrides) return false;
+  const rateIds = rates.map((r) => (r as PayRate).id);
+  const rateDates = rates.map((r) => (r as PayRate).effectiveFrom);
+  const dayIds = workDays.map((d) => (d as WorkDay).id);
+  const dayDates = workDays.map((d) => (d as WorkDay).date);
+  const overrideDates = dayOverrides.map((o) => (o as DayOverride).date);
+  return unique(rateIds) && unique(rateDates) && unique(dayIds) && unique(dayDates) && unique(overrideDates);
 }
 
 export async function restoreBackup(input: unknown): Promise<void> {
-  if (!validateBackup(input)) throw new Error("Файл не является корректной резервной копией WorkPay.");
+  if (!validateBackup(input)) throw new Error("Резервная копия повреждена или содержит некорректные данные. Текущие записи не изменены.");
   const current = await exportBackup();
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
@@ -148,4 +190,18 @@ export async function restoreBackup(input: unknown): Promise<void> {
     tx.onerror = () => { reject(tx.error); db.close(); };
     tx.onabort = () => { reject(tx.error ?? new Error("Восстановление отменено.")); db.close(); };
   });
+}
+
+export async function hasSafetySnapshot(): Promise<boolean> {
+  const snapshots = await all<SafetySnapshot>("backups");
+  return snapshots.length > 0;
+}
+
+export async function restoreLatestSafetySnapshot(): Promise<void> {
+  const snapshots = await all<SafetySnapshot>("backups");
+  const latest = snapshots.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  if (!latest || !validateBackup(latest.backup)) {
+    throw new Error("Внутренняя резервная точка не найдена или повреждена.");
+  }
+  await restoreBackup(latest.backup);
 }
