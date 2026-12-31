@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as Rea
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
-  CalendarCheck, RotateCcw, Banknote,
+  CalendarCheck, RotateCcw, Banknote, Plane,
 } from "lucide-react";
 import type { DayOverride, DayType, MonthlyPayment, PayRate, WorkDay } from "./types";
 import {
@@ -12,7 +12,7 @@ import {
 import {
   deleteDayOverride, deleteWorkDay, loadDayOverrides, loadRates, loadWorkDays,
   exportBackup, restoreBackup, saveDayOverride, saveRate, saveWorkDay,
-  requestPersistentStorage, hasSafetySnapshot, restoreLatestSafetySnapshot, loadPayments, savePayment,
+  requestPersistentStorage, hasSafetySnapshot, restoreLatestSafetySnapshot, loadPayments, savePayment, loadVacations, saveVacation, deleteVacation,
 } from "./storage";
 import { createDayOverride, getEffectiveDay, getProductionDay, CALENDAR_SOURCES } from "./productionCalendar";
 
@@ -48,6 +48,10 @@ function App() {
   const [days, setDays] = useState<WorkDay[]>([]);
   const [overrides, setOverrides] = useState<DayOverride[]>([]);
   const [payments, setPayments] = useState<MonthlyPayment[]>([]);
+  const [vacations, setVacations] = useState<Vacation[]>([]);
+  const [vacationStart, setVacationStart] = useState(today());
+  const [vacationEnd, setVacationEnd] = useState(today());
+  const [vacationError, setVacationError] = useState("");
   const [paymentMonth, setPaymentMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [advanceInput, setAdvanceInput] = useState("");
   const [bankSalaryInput, setBankSalaryInput] = useState("");
@@ -83,8 +87,8 @@ function App() {
   const [sheetDrag, setSheetDrag] = useState({ offset: 0, active: false });
 
   useEffect(() => {
-    Promise.all([loadRates(), loadWorkDays(), loadDayOverrides(), loadPayments()]).then(async ([r, d, o, p]) => {
-      setRates(r); setDays(d); setOverrides(o); setPayments(p);
+    Promise.all([loadRates(), loadWorkDays(), loadDayOverrides(), loadPayments(), loadVacations()]).then(async ([r, d, o, p, v]) => {
+      setRates(r); setDays(d); setOverrides(o); setPayments(p); setVacations(v);
       const latest = [...r].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
       if (latest) {
         setWorkRate((latest.workdayRateCents / 100).toFixed(2));
@@ -99,13 +103,15 @@ function App() {
 
   const homeMonth = new Date(new Date().getFullYear(), new Date().getMonth() + homeMonthOffset, 1);
   const homeMonthDays = days.filter((d) => d.date.startsWith(monthKey(homeMonth)));
-  const homeMonthCents = homeMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
-  const homeMonthMinutes = homeMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
+  const homeVacationDays = vacations.flatMap((v) => v.days).filter((d) => d.date.startsWith(monthKey(homeMonth)));
+  const homeMonthCents = homeMonthDays.reduce((sum, d) => sum + d.earningsCents, 0) + homeVacationDays.reduce((sum,d)=>sum+d.earningsCents,0);
+  const homeMonthMinutes = homeMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0) + homeVacationDays.reduce((sum,d)=>sum+d.durationMinutes,0);
   const homeMonthLabel = monthLabel(homeMonth);
   const currentMonthDays = days.filter((d) => d.date.startsWith(monthKey(month)));
-  const totalMonthCents = currentMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
-  const totalMonthMinutes = currentMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
-  const totalAllCents = days.reduce((sum, d) => sum + d.earningsCents, 0);
+  const currentVacationDays = vacations.flatMap((v)=>v.days).filter((d)=>d.date.startsWith(monthKey(month)));
+  const totalMonthCents = currentMonthDays.reduce((sum, d) => sum + d.earningsCents, 0) + currentVacationDays.reduce((sum,d)=>sum+d.earningsCents,0);
+  const totalMonthMinutes = currentMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0) + currentVacationDays.reduce((sum,d)=>sum+d.durationMinutes,0);
+  const totalAllCents = days.reduce((sum, d) => sum + d.earningsCents, 0) + vacations.reduce((sum,v)=>sum+v.days.reduce((n,d)=>n+d.earningsCents,0),0);
   const selectedProductionDay = selectedDate ? getProductionDay(selectedDate) : null;
   const selectedEffectiveDay = selectedDate ? getEffectiveDay(selectedDate, overrides) : null;
   const selectedOverride = selectedDate ? overrides.find((item) => item.date === selectedDate) : undefined;
@@ -261,6 +267,38 @@ function App() {
     }
   }
 
+  async function submitVacation() {
+    setVacationError("");
+    if (!vacationStart || !vacationEnd || vacationEnd < vacationStart) { setVacationError("Дата окончания должна быть не раньше даты начала."); return; }
+    if (vacations.some((v)=>vacationStart<=v.endDate && vacationEnd>=v.startDate)) { setVacationError("Этот период пересекается с уже оформленным отпуском."); return; }
+    try {
+      const entries: Vacation["days"] = [];
+      const cursor = dateObject(vacationStart);
+      const last = dateObject(vacationEnd);
+      while (cursor <= last) {
+        const key = `${cursor.getFullYear()}-${String(cursor.getMonth()+1).padStart(2,"0")}-${String(cursor.getDate()).padStart(2,"0")}`;
+        if (getEffectiveDay(key, overrides).dayType === "workday") {
+          const rate = rateForDate(rates, key);
+          if (!rate) throw new Error(`На ${dateLong(key)} не настроен тариф.`);
+          if (days.some((d)=>d.date===key)) throw new Error(`На ${dateLong(key)} уже записана рабочая смена. Удали или перенеси её перед оформлением отпуска.`);
+          entries.push({ date:key, durationMinutes:480, appliedRateCents:rate.workdayRateCents, earningsCents:calculateEarningsCents(480,rate.workdayRateCents), payRateId:rate.id });
+        }
+        cursor.setDate(cursor.getDate()+1);
+      }
+      if (!entries.length) throw new Error("В выбранном периоде нет оплачиваемых рабочих дней.");
+      const record: Vacation = { id:crypto.randomUUID(), startDate:vacationStart, endDate:vacationEnd, days:entries, createdAt:new Date().toISOString() };
+      await saveVacation(record);
+      setVacations((old)=>[...old,record].sort((a,b)=>a.startDate.localeCompare(b.startDate)));
+      setVacationError("");
+    } catch(e) { setVacationError(e instanceof Error?e.message:"Не удалось сохранить отпуск."); }
+  }
+
+  async function removeVacation(id:string) {
+    if (!window.confirm("Удалить этот период отпуска и его начисления?")) return;
+    await deleteVacation(id);
+    setVacations((old)=>old.filter((v)=>v.id!==id));
+  }
+
   async function submitRate() {
     const work = parseMoneyToCents(workRate);
     const special = parseMoneyToCents(specialRate);
@@ -395,6 +433,14 @@ function App() {
           <div className="section-heading"><h2>Быстрый обзор</h2><span>{homeMonthOffset === 0 ? "Текущий месяц" : "Прошлый месяц"}</span></div>
           <div className="metric-grid"><div className="metric-card"><Clock3/><span>Рабочее время</span><strong>{formatDuration(homeMonthMinutes)}</strong></div><div className="metric-card"><CalendarDays/><span>Рабочие смены</span><strong>{homeMonthDays.length}</strong></div></div>
           <button className="primary-button add-main" onClick={() => openNew()}><CirclePlus size={19}/> Добавить рабочий день</button>
+          <section className="settings-card vacation-card">
+            <div className="settings-title"><Plane/><div><strong>Отпуск</strong><span>8 часов за каждый рабочий день</span></div></div>
+            <div className="form-grid"><label>Начало отпуска<input type="date" value={vacationStart} onChange={(e)=>setVacationStart(e.target.value)}/></label><label>Окончание отпуска<input type="date" min={vacationStart} value={vacationEnd} onChange={(e)=>setVacationEnd(e.target.value)}/></label></div>
+            <p className="muted">Выходные и праздничные дни не оплачиваются. Перенесённые рабочие дни учитываются по календарю Беларуси.</p>
+            <button className="primary-button" onClick={submitVacation}>Оформить отпуск</button>
+            {vacationError&&<p className="error">{vacationError}</p>}
+            {vacations.filter((v)=>v.endDate>=today()).map((v)=><VacationRow key={v.id} vacation={v} onDelete={()=>removeVacation(v.id)}/>)}
+          </section>
           <div className="section-heading"><h2>Последние смены</h2><button className="text-button" onClick={() => setTab("timesheet")}>Все смены</button></div>
           <div className="shift-list">{days.slice(0, 3).map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{days.length === 0 && <EmptyState text="Пока нет рабочих смен. Добавь первую запись."/>}</div>
           <div className="privacy-note"><ShieldCheck size={16}/> Данные хранятся на этом устройстве</div>
@@ -405,13 +451,13 @@ function App() {
           <div className="calendar-legend"><span><i className="legend-worked"/>Отработано</span><span><i className="legend-weekend"/>Выходной</span><span><i className="legend-holiday"/>Праздник</span><span><i className="legend-transfer"/>Перенос</span></div>
           <div className="month-summary"><div><span>Начислено</span><strong>{formatMoney(totalMonthCents)}</strong></div><div><span>Время</span><strong>{formatDuration(totalMonthMinutes)}</strong></div><div><span>Смен</span><strong>{currentMonthDays.length}</strong></div></div>
           <div className="section-heading"><h2>Смены за месяц</h2><span>{currentMonthDays.length}</span></div>
-          <div className="shift-list">{currentMonthDays.map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{currentMonthDays.length === 0 && <EmptyState text="В этом месяце смен пока нет."/>}</div>
+          <div className="shift-list">{currentMonthDays.map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{vacations.filter((v)=>v.days.some((d)=>d.date.startsWith(monthKey(month)))).map((v)=><VacationRow key={v.id} vacation={v} onDelete={()=>removeVacation(v.id)}/>)}{currentMonthDays.length === 0 && currentVacationDays.length===0 && <EmptyState text="В этом месяце смен и отпусков пока нет."/>}</div>
           <button className="primary-button add-main" onClick={() => openNew()}><CirclePlus size={19}/> Добавить рабочий день</button>
         </>}
         
         {tab === "payment" && (() => {
           const key = monthKey(paymentMonth);
-          const earned = days.filter((d) => d.date.startsWith(key)).reduce((sum, d) => sum + d.earningsCents, 0);
+          const earned = days.filter((d) => d.date.startsWith(key)).reduce((sum, d) => sum + d.earningsCents, 0) + vacations.flatMap((v)=>v.days).filter((d)=>d.date.startsWith(key)).reduce((sum,d)=>sum+d.earningsCents,0);
           const current = payments.find((p) => p.month === key);
           const advance = current?.advanceCents ?? 0;
           const bankSalary = current?.bankSalaryCents ?? 0;
@@ -570,6 +616,11 @@ function App() {
       </div>}
     </div>
   );
+}
+
+function VacationRow({vacation,onDelete}:{vacation:Vacation;onDelete:()=>void}) {
+  const amount=vacation.days.reduce((sum,d)=>sum+d.earningsCents,0);
+  return <div className="vacation-row"><div className="vacation-row-icon"><Plane size={16}/></div><div className="vacation-row-info"><strong>Отпуск · {dateObject(vacation.startDate).getDate()}–{dateObject(vacation.endDate).getDate()} {new Intl.DateTimeFormat("ru-RU",{month:"short"}).format(dateObject(vacation.startDate))}</strong><span>{vacation.days.length} оплачиваемых дн. · {formatDuration(vacation.days.length*480)}</span></div><b>{formatMoney(amount)}</b><button className="icon-button" aria-label="Удалить отпуск" onClick={onDelete}><Trash2 size={15}/></button></div>;
 }
 
 function ShiftRow({day,onClick}:{day:WorkDay;onClick:()=>void}) {
