@@ -432,7 +432,7 @@ function App() {
             <button className={homeMonthOffset === -1 ? "selected" : ""} onClick={() => setHomeMonthOffset(-1)}>Прошлый</button>
           </div>
           <div className="eyebrow home-month-label">{homeMonthLabel}</div>
-          <section className="hero-card"><div className="hero-top"><span>Начислено за {homeMonthOffset === 0 ? "текущий" : "прошлый"} месяц</span><Wallet size={19}/></div><div className="hero-amount">{formatMoney(homeMonthCents)}</div><div className="hero-foot"><span>{formatDuration(homeMonthMinutes)} отработано</span><span>{homeMonthDays.length} смен</span></div></section>
+          <section className="hero-card"><div className="hero-top"><span>Начислено за {homeMonthOffset === 0 ? "текущий" : "прошлый"} месяц</span><Wallet size={19}/></div><div className="hero-amount">{formatMoney(homeMonthCents)}</div><div className="hero-foot"><span>{formatDuration(homeMonthMinutes)} · смены и отпуск</span><span>{homeMonthDays.length} смен · {homeVacationDays.length} отпускных дней</span></div></section>
           <div className="section-heading"><h2>Быстрый обзор</h2><span>{homeMonthOffset === 0 ? "Текущий месяц" : "Прошлый месяц"}</span></div>
           <div className="metric-grid"><div className="metric-card"><Clock3/><span>Рабочее время</span><strong>{formatDuration(homeMonthMinutes)}</strong></div><div className="metric-card"><CalendarDays/><span>Рабочие дни</span><strong>{homeMonthDays.length+homeVacationDays.length}</strong></div></div>
           <button className="primary-button add-main" onClick={() => openNew()}><CirclePlus size={19}/> Добавить рабочий день</button>
@@ -442,7 +442,7 @@ function App() {
             <p className="muted">Выходные и праздничные дни не оплачиваются. Перенесённые рабочие дни учитываются по календарю Беларуси.</p>
             <button className="primary-button" onClick={submitVacation}>Оформить отпуск</button>
             {vacationError&&<p className="error">{vacationError}</p>}
-            {vacations.filter((v)=>v.endDate>=today()).map((v)=><VacationRow key={v.id} vacation={v} onDelete={()=>removeVacation(v.id)}/>)}
+            {vacations.map((v)=><VacationRow key={v.id} vacation={v} onDelete={()=>removeVacation(v.id)}/>)}
           </section>
           <div className="section-heading"><h2>Последние смены</h2><button className="text-button" onClick={() => setTab("timesheet")}>Все смены</button></div>
           <div className="shift-list">{days.slice(0, 3).map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{days.length === 0 && <EmptyState text="Пока нет рабочих смен. Добавь первую запись."/>}</div>
@@ -452,8 +452,8 @@ function App() {
           <div className="month-switch"><button className="icon-button" aria-label="Предыдущий месяц" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth()-1, 1))}><ChevronLeft/></button><h1>{monthLabel(month)}</h1><button className="icon-button" aria-label="Следующий месяц" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth()+1, 1))}><ChevronRight/></button></div>
           <Calendar month={month} days={days} overrides={overrides} onSelect={openCalendarDay} onMonthChange={(delta) => setMonth(new Date(month.getFullYear(), month.getMonth() + delta, 1))}/>
           <div className="calendar-legend"><span><i className="legend-worked"/>Отработано</span><span><i className="legend-weekend"/>Выходной</span><span><i className="legend-holiday"/>Праздник</span><span><i className="legend-transfer"/>Перенос</span></div>
-          <div className="month-summary"><div><span>Начислено</span><strong>{formatMoney(totalMonthCents)}</strong></div><div><span>Время</span><strong>{formatDuration(totalMonthMinutes)}</strong></div><div><span>Смен</span><strong>{currentMonthDays.length}</strong></div></div>
-          <div className="section-heading"><h2>Смены за месяц</h2><span>{currentMonthDays.length}</span></div>
+          <div className="month-summary"><div><span>Начислено</span><strong>{formatMoney(totalMonthCents)}</strong></div><div><span>Время</span><strong>{formatDuration(totalMonthMinutes)}</strong></div><div><span>Дней</span><strong>{currentMonthDays.length+currentVacationDays.length}</strong></div></div>
+          <div className="section-heading"><h2>Смены и отпуск за месяц</h2><span>{currentMonthDays.length+currentVacationDays.length}</span></div>
           <div className="shift-list">{currentMonthDays.map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{vacations.filter((v)=>v.days.some((d)=>d.date.startsWith(monthKey(month)))).map((v)=><VacationRow key={v.id} vacation={v} onDelete={()=>removeVacation(v.id)}/>)}{currentMonthDays.length === 0 && currentVacationDays.length===0 && <EmptyState text="В этом месяце смен и отпусков пока нет."/>}</div>
           <button className="primary-button add-main" onClick={() => openNew()}><CirclePlus size={19}/> Добавить рабочий день</button>
         </>}
@@ -516,7 +516,7 @@ function App() {
               <button className="stats-back" onClick={()=>setSelectedStatsMonth(null)}><ChevronLeft size={17}/> Все годы</button>
               <div className="eyebrow">{selectedStatsMonth.slice(0,4)} год</div>
               <h2 className="stats-detail-title">{label}</h2>
-              <section className="hero-card compact"><span>Начислено за месяц</span><div className="hero-amount">{formatMoney(cents)}</div><span>{formatDuration(minutes)} · {rows.length} смен</span></section>
+              <section className="hero-card compact"><span>Начислено за месяц</span><div className="hero-amount">{formatMoney(cents)}</div><span>{formatDuration(minutes)} · {rows.length} смен · {monthVacationDays.length} отпускных дней</span></section>
               <div className="stats-row bonus-stats-row"><div><strong>Премия</strong><span>Отдельно от начислений за смены</span></div><b>{formatMoney(monthBonus)}</b></div>
               <div className="section-heading"><h2>Смены и отпуск</h2><span>{rows.length+monthVacationDays.length}</span></div>
               <div className="shift-list">{rows.map((d)=><ShiftRow key={d.id} day={d} onClick={()=>openEdit(d)}/>)}{vacations.filter((v)=>v.days.some((d)=>d.date.startsWith(selectedStatsMonth))).map((v)=><VacationRow key={v.id} vacation={v} onDelete={()=>removeVacation(v.id)}/>) }
@@ -547,7 +547,7 @@ function App() {
               const monthKeys=Array.from(new Set([...yearRows.map((d)=>d.date.slice(0,7)),...yearVacationDays.map((d)=>d.date.slice(0,7))])).sort().reverse();
               return <section className="stats-year" key={year}>
                 <button className="stats-row stats-year-row" aria-expanded={isExpanded} onClick={()=>setExpandedStatsYear(isExpanded?null:year)}>
-                  <div><strong>{year}</strong><span>{formatDuration(yearMinutes)} · {yearRows.length} смен</span></div>
+                  <div><strong>{year}</strong><span>{formatDuration(yearMinutes)} · {yearRows.length} смен · {yearVacationDays.length} отпускных дней</span></div>
                   <b>{formatMoney(yearCents)}</b><ChevronRight className={isExpanded?"stats-chevron expanded":"stats-chevron"}/>
                 </button>
                 {isExpanded&&<div className="stats-month-list">{monthKeys.map((key)=>{
@@ -556,7 +556,7 @@ function App() {
                   const cents=rows.reduce((sum,d)=>sum+d.earningsCents,0)+vacationRows.reduce((sum,d)=>sum+d.earningsCents,0);
                   const minutes=rows.reduce((sum,d)=>sum+d.durationMinutes,0)+vacationRows.reduce((sum,d)=>sum+d.durationMinutes,0);
                   return <button className="stats-row stats-month-row" key={key} onClick={()=>setSelectedStatsMonth(key)}>
-                    <div><strong>{monthLabel(dateObject(key+"-15"))}</strong><span>{formatDuration(minutes)} · {rows.length} смен</span></div>
+                    <div><strong>{monthLabel(dateObject(key+"-15"))}</strong><span>{formatDuration(minutes)} · {rows.length} смен · {vacationRows.length} отпускных дней</span></div>
                     <b>{formatMoney(cents)}</b><ChevronRight className="stats-chevron"/>
                   </button>;
                 })}</div>}
