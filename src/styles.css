@@ -149,3 +149,8 @@ input, select { font-size: max(16px, 1rem); }
     border-radius: 20px;
   }
 }
+
+
+/* Calendar drag surface: keep vertical page scrolling native, own horizontal swipes. */
+.calendar-card { overflow: hidden; touch-action: pan-y; }
+.calendar-track { width: 100%; will-change: transform; }
