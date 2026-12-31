@@ -42,6 +42,7 @@ export interface MonthlyPayment {
   month: string;
   advanceCents: number;
   bankSalaryCents: number;
+  vacationCardCents?: number;
   cashCents: number;
   bonusCents: number;
   updatedAt: string;
