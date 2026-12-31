@@ -365,23 +365,23 @@ input, select { font-size: max(16px, 1rem); }
 
 
 /* Center the effective-date value consistently in WebKit/iOS date controls. */
-.settings-card input.rate-effective-date {
+.settings-card input.rate-effective-date, .vacation-panel-content input.rate-effective-date {
   text-align: center;
   text-align-last: center;
   padding-inline: 44px;
 }
-.settings-card input.rate-effective-date::-webkit-date-and-time-value {
+.settings-card input.rate-effective-date, .vacation-panel-content input.rate-effective-date::-webkit-date-and-time-value {
   text-align: center;
   margin-inline: auto;
   min-width: 0;
 }
-.settings-card input.rate-effective-date::-webkit-calendar-picker-indicator {
+.settings-card input.rate-effective-date, .vacation-panel-content input.rate-effective-date::-webkit-calendar-picker-indicator {
   margin: 0;
 }
 
 
 /* Use a separate visual date label so iOS native date text cannot drift. */
-.settings-card .rate-date-shell {
+.settings-card .rate-date-shell, .vacation-panel-content .rate-date-shell {
   position: relative;
   display: flex;
   align-items: center;
@@ -396,7 +396,7 @@ input, select { font-size: max(16px, 1rem); }
   background: var(--surface2);
   color: inherit;
 }
-.settings-card .rate-date-display {
+.settings-card .rate-date-display, .vacation-panel-content .rate-date-display {
   display: block;
   width: 100%;
   padding: 0 52px;
@@ -407,7 +407,7 @@ input, select { font-size: max(16px, 1rem); }
   pointer-events: none;
   font-variant-numeric: tabular-nums;
 }
-.settings-card input.rate-effective-date {
+.settings-card input.rate-effective-date, .vacation-panel-content input.rate-effective-date {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -421,7 +421,7 @@ input, select { font-size: max(16px, 1rem); }
   -webkit-appearance: none;
   appearance: none;
 }
-.settings-card .rate-date-shell:focus-within {
+.settings-card .rate-date-shell, .vacation-panel-content .rate-date-shell:focus-within {
   border-color: var(--green);
   outline: 2px solid rgba(105,214,161,.18);
   outline-offset: 1px;
