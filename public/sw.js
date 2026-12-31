@@ -1,4 +1,4 @@
-const CACHE_NAME = "workpay-shell-v2";
+const CACHE_NAME = "workpay-shell-v3";
 const BASE_URL = self.registration.scope;
 const APP_SHELL = [
   BASE_URL,
@@ -31,10 +31,12 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-store" })
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
           return response;
         })
         .catch(async () => (await caches.match(request)) || (await caches.match(new URL("index.html", BASE_URL).href)))
@@ -43,10 +45,10 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    fetch(request).then((response) => {
+    fetch(request, { cache: "no-store" }).then((response) => {
       if (response.ok) {
         const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
       }
       return response;
     }).catch(async () => (await caches.match(request)) || Response.error())
