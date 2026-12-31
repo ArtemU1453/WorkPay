@@ -154,7 +154,7 @@ function App() {
       document.body.style.overflow = previousOverflow;
       previousFocus?.focus({ preventScroll: true });
     };
-  }, [dialogOpen, editorOpen, selectedDate, selectedEffectiveDay, selectedProductionDay]);
+  }, [dialogOpen, editorOpen, selectedDate]);
 
   function openNew(selected = today()) {
     setEditing(null); setDate(selected); setStart("08:00"); setEnd("17:00");
