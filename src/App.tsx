@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type TransitionEvent as ReactTransitionEvent } from "react";
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
@@ -482,7 +482,7 @@ function Calendar({month,days,overrides,onSelect,onMonthChange}:{month:Date;days
       setOffset(0);
     }
   }
-  function handleTransitionEnd(event:React.TransitionEvent<HTMLElement>) {
+  function handleTransitionEnd(event:ReactTransitionEvent<HTMLElement>) {
     if(event.target!==event.currentTarget || event.propertyName!=="transform") return;
     const delta=pendingDelta.current;
     if(delta!==null) {
