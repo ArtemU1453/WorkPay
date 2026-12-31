@@ -95,7 +95,6 @@ function App() {
   const totalMonthCents = currentMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
   const totalMonthMinutes = currentMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
   const totalAllCents = days.reduce((sum, d) => sum + d.earningsCents, 0);
-  const totalAllMinutes = days.reduce((sum, d) => sum + d.durationMinutes, 0);
   const selectedProductionDay = selectedDate ? getProductionDay(selectedDate) : null;
   const selectedEffectiveDay = selectedDate ? getEffectiveDay(selectedDate, overrides) : null;
   const selectedOverride = selectedDate ? overrides.find((item) => item.date === selectedDate) : undefined;
@@ -315,7 +314,20 @@ function App() {
                 {rows.length===0&&<EmptyState text="В этом месяце смен нет."/>}</div>
             </>;
           })() : <>
-            <section className="hero-card compact"><span>Всего начислено</span><div className="hero-amount">{formatMoney(totalAllCents)}</div><span>{formatDuration(totalAllMinutes)} · {days.length} смен</span></section>
+            <section className="stats-overview" aria-label="Начисления за разные периоды">
+              <div className="stats-period stats-period-month">
+                <span>Этот месяц</span>
+                <strong>{formatMoney(days.filter((d)=>d.date.startsWith(monthKey(new Date()))).reduce((sum,d)=>sum+d.earningsCents,0))}</strong>
+              </div>
+              <div className="stats-period stats-period-year">
+                <span>Этот год</span>
+                <strong>{formatMoney(days.filter((d)=>d.date.startsWith(String(new Date().getFullYear()))).reduce((sum,d)=>sum+d.earningsCents,0))}</strong>
+              </div>
+              <div className="stats-period stats-period-all">
+                <span>Всё время</span>
+                <strong>{formatMoney(totalAllCents)}</strong>
+              </div>
+            </section>
             <div className="section-heading"><h2>По годам</h2><span>{new Set(days.map(d=>d.date.slice(0,4))).size} лет</span></div>
             <div className="stats-list">{Array.from(new Set(days.map((d)=>Number(d.date.slice(0,4))))).sort((a,b)=>b-a).map((year)=>{
               const yearRows=days.filter((d)=>d.date.startsWith(String(year)));
