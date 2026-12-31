@@ -114,11 +114,14 @@ function App() {
   }
 
   async function submitRate() {
-    const work = Math.round(Number(workRate.replace(",", ".")) * 100);
-    const special = Math.round(Number(specialRate.replace(",", ".")) * 100);
-    if (!effectiveFrom || !Number.isFinite(work) || !Number.isFinite(special) || work < 0 || special < 0) {
-      setError("Укажи дату и корректные тарифы."); return;
+    const workValue = workRate.trim().replace(",", ".");
+    const specialValue = specialRate.trim().replace(",", ".");
+    const moneyPattern = /^\\d+(?:\\.\\d{1,2})?$/;
+    if (!effectiveFrom || !moneyPattern.test(workValue) || !moneyPattern.test(specialValue)) {
+      setError("Укажи дату и тарифы в формате 0.00 или 0,00."); return;
     }
+    const work = Math.round(Number(workValue) * 100);
+    const special = Math.round(Number(specialValue) * 100);
     if (rates.some((r) => r.effectiveFrom === effectiveFrom)) {
       setError("На эту дату уже существует версия тарифов."); return;
     }
@@ -126,9 +129,13 @@ function App() {
       id: crypto.randomUUID(), effectiveFrom, workdayRateCents: work,
       specialRateCents: special, createdAt: new Date().toISOString(),
     };
-    await saveRate(version);
-    setRates((old) => [...old, version].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)));
-    setError("");
+    try {
+      await saveRate(version);
+      setRates((old) => [...old, version].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom)));
+      setError("");
+    } catch {
+      setError("Не удалось сохранить тарифы в локальную базу. Проверь доступное место и повтори попытку.");
+    }
   }
 
 
