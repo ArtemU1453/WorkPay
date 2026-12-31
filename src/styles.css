@@ -233,3 +233,19 @@ input, select { font-size: max(16px, 1rem); }
     letter-spacing: -.15px;
   }
 }
+
+
+/* Prevent native iOS date controls from exceeding their settings card. */
+.settings-card label {
+  width: 100%;
+  min-width: 0;
+}
+.settings-card input[type="date"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
+}
