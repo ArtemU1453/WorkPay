@@ -46,3 +46,19 @@ export interface MonthlyPayment {
   bonusCents: number;
   updatedAt: string;
 }
+
+export interface VacationDay {
+  date: string;
+  durationMinutes: 480;
+  appliedRateCents: number;
+  earningsCents: number;
+  payRateId: string;
+}
+
+export interface Vacation {
+  id: string;
+  startDate: string;
+  endDate: string;
+  days: VacationDay[];
+  createdAt: string;
+}
