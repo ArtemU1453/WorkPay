@@ -170,3 +170,29 @@ input, select { font-size: max(16px, 1rem); }
 .sheet-handle:active {
   cursor: grabbing;
 }
+
+
+/* iOS standalone layout: keep the header below the translucent status bar
+   and make the bottom navigation compact without entering the home-indicator area. */
+@media (max-width: 599px) {
+  .topbar {
+    height: calc(48px + env(safe-area-inset-top, 0px));
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .content {
+    padding-top: 14px;
+  }
+  .bottom-nav {
+    padding-top: 4px;
+    padding-bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  .nav-item {
+    min-height: 44px;
+    gap: 4px;
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+  .app-shell {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+  }
+}
