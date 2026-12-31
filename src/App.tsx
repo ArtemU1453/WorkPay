@@ -373,6 +373,7 @@ function App() {
   const nav = [
     { id: "home" as const, label: "Главная", icon: House },
     { id: "timesheet" as const, label: "Табель", icon: CalendarDays },
+    { id: "payment" as const, label: "Оплата", icon: Banknote },
     { id: "stats" as const, label: "Статистика", icon: ChartNoAxesCombined },
     { id: "settings" as const, label: "Настройки", icon: Settings2 },
   ];
