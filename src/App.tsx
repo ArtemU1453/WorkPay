@@ -32,6 +32,7 @@ function App() {
   const [overrides, setOverrides] = useState<DayOverride[]>([]);
   const [ready, setReady] = useState(false);
   const [month, setMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [homeMonthOffset, setHomeMonthOffset] = useState<0 | -1>(0);
   const [editorOpen, setEditorOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [editing, setEditing] = useState<WorkDay | null>(null);
@@ -66,6 +67,11 @@ function App() {
     }).catch(() => setError("Не удалось открыть локальную базу данных."));
   }, []);
 
+  const homeMonth = new Date(new Date().getFullYear(), new Date().getMonth() + homeMonthOffset, 1);
+  const homeMonthDays = days.filter((d) => d.date.startsWith(monthKey(homeMonth)));
+  const homeMonthCents = homeMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
+  const homeMonthMinutes = homeMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
+  const homeMonthLabel = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(homeMonth);
   const currentMonthDays = days.filter((d) => d.date.startsWith(monthKey(month)));
   const totalMonthCents = currentMonthDays.reduce((sum, d) => sum + d.earningsCents, 0);
   const totalMonthMinutes = currentMonthDays.reduce((sum, d) => sum + d.durationMinutes, 0);
@@ -243,10 +249,14 @@ function App() {
       <header className="topbar"><div className="brand"><div className="brand-mark">W</div><span>WorkPay</span></div><span className="topbar-context">{activeTitle}</span></header>
       <main className="content">
         {tab === "home" && <>
-          <div className="eyebrow">{new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(new Date())}</div>
-          <section className="hero-card"><div className="hero-top"><span>Начислено в этом месяце</span><Wallet size={19}/></div><div className="hero-amount">{formatMoney(totalMonthCents)}</div><div className="hero-foot"><span>{formatDuration(totalMonthMinutes)} отработано</span><span>{currentMonthDays.length} смен</span></div></section>
-          <div className="section-heading"><h2>Быстрый обзор</h2><span>Текущий месяц</span></div>
-          <div className="metric-grid"><div className="metric-card"><Clock3/><span>Рабочее время</span><strong>{formatDuration(totalMonthMinutes)}</strong></div><div className="metric-card"><CalendarDays/><span>Рабочие смены</span><strong>{currentMonthDays.length}</strong></div></div>
+          <div className="home-month-switch" aria-label="Период начислений">
+            <button className={homeMonthOffset === 0 ? "selected" : ""} onClick={() => setHomeMonthOffset(0)}>Текущий</button>
+            <button className={homeMonthOffset === -1 ? "selected" : ""} onClick={() => setHomeMonthOffset(-1)}>Прошлый</button>
+          </div>
+          <div className="eyebrow home-month-label">{homeMonthLabel}</div>
+          <section className="hero-card"><div className="hero-top"><span>Начислено за {homeMonthOffset === 0 ? "текущий" : "прошлый"} месяц</span><Wallet size={19}/></div><div className="hero-amount">{formatMoney(homeMonthCents)}</div><div className="hero-foot"><span>{formatDuration(homeMonthMinutes)} отработано</span><span>{homeMonthDays.length} смен</span></div></section>
+          <div className="section-heading"><h2>Быстрый обзор</h2><span>{homeMonthOffset === 0 ? "Текущий месяц" : "Прошлый месяц"}</span></div>
+          <div className="metric-grid"><div className="metric-card"><Clock3/><span>Рабочее время</span><strong>{formatDuration(homeMonthMinutes)}</strong></div><div className="metric-card"><CalendarDays/><span>Рабочие смены</span><strong>{homeMonthDays.length}</strong></div></div>
           <button className="primary-button add-main" onClick={() => openNew()}><CirclePlus size={19}/> Добавить рабочий день</button>
           <div className="section-heading"><h2>Последние смены</h2><button className="text-button" onClick={() => setTab("timesheet")}>Все смены</button></div>
           <div className="shift-list">{days.slice(0, 3).map((d) => <ShiftRow key={d.id} day={d} onClick={() => openEdit(d)}/>)}{days.length === 0 && <EmptyState text="Пока нет рабочих смен. Добавь первую запись."/>}</div>
