@@ -490,7 +490,7 @@ function App() {
           const bankSalary = current?.bankSalaryCents ?? 0;
           const vacationCard = current?.vacationCardCents ?? 0;
           const cash = current?.cashCents ?? 0;
-          const cashDue = Math.max(0, salaryEarned - advance - bankSalary - cash);
+          const cashDue = Math.max(0, earned - advance - bankSalary - vacationCard - cash);
           const paid = advance + bankSalary + vacationCard + cash;
           const moneyField = (label: string, value: string, setter: (value: string) => void, hint?: string) => <label>{label}<input inputMode="decimal" placeholder="0,00" value={value} onChange={(e) => setter(e.target.value)}/>{hint && <small className="muted">{hint}</small>}</label>;
           async function submitPayments() {
