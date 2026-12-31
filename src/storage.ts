@@ -174,7 +174,21 @@ export function validateBackup(value: unknown): value is WorkPayBackup {
     (o.dayType === "workday" || o.dayType === "special") &&
     (o.note === undefined || typeof o.note === "string") && isIsoTimestamp(o.updatedAt));
 
-  const validVacations = vacations.every((v) => isRecord(v) && typeof v.id === "string" && v.id.length > 0 && isIsoDate(v.startDate) && isIsoDate(v.endDate) && v.startDate <= v.endDate && isIsoTimestamp(v.createdAt) && Array.isArray(v.days) && v.days.every((d) => isRecord(d) && isIsoDate(d.date) && d.date >= v.startDate && d.date <= v.endDate && d.durationMinutes === 480 && isNonNegativeSafeInteger(d.appliedRateCents) && isNonNegativeSafeInteger(d.earningsCents) && typeof d.payRateId === "string" && d.payRateId.length > 0 && d.earningsCents === Math.round(480 * d.appliedRateCents / 60)));
+  const validVacations = vacations.every((value) => {
+    if (!isRecord(value) || typeof value.id !== "string" || value.id.length === 0 ||
+        !isIsoDate(value.startDate) || !isIsoDate(value.endDate) ||
+        !isIsoTimestamp(value.createdAt) || !Array.isArray(value.days)) return false;
+    const startDate = value.startDate;
+    const endDate = value.endDate;
+    if (startDate > endDate) return false;
+    return value.days.every((day) => {
+      if (!isRecord(day) || !isIsoDate(day.date) || !isNonNegativeSafeInteger(day.appliedRateCents) ||
+          !isNonNegativeSafeInteger(day.earningsCents) || day.durationMinutes !== 480 ||
+          typeof day.payRateId !== "string" || day.payRateId.length === 0) return false;
+      return day.date >= startDate && day.date <= endDate &&
+        day.earningsCents === Math.round(480 * day.appliedRateCents / 60);
+    });
+  });
   const validPayments = payments.every((p) => isRecord(p) && /^\d{4}-\d{2}$/.test(String(p.month)) && isNonNegativeSafeInteger(p.advanceCents) && isNonNegativeSafeInteger(p.bankSalaryCents) && isNonNegativeSafeInteger(p.cashCents) && isNonNegativeSafeInteger(p.bonusCents) && isIsoTimestamp(p.updatedAt));
   if (!validRates || !validDays || !validOverrides || !validPayments || !validVacations) return false;
   const rateIds = rates.map((r) => (r as PayRate).id);
