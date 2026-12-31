@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
@@ -418,24 +418,84 @@ function ShiftRow({day,onClick}:{day:WorkDay;onClick:()=>void}) {
 }
 
 function Calendar({month,days,overrides,onSelect,onMonthChange}:{month:Date;days:WorkDay[];overrides:DayOverride[];onSelect:(date:string)=>void;onMonthChange:(delta:number)=>void}) {
-  const touchStart = useRef<{x:number;y:number}|null>(null);
-  function handleTouchEnd(event: TouchEvent<HTMLElement>) {
-    const start = touchStart.current;
-    touchStart.current = null;
-    if (!start || event.changedTouches.length === 0) return;
-    const dx = event.changedTouches[0].clientX - start.x;
-    const dy = event.changedTouches[0].clientY - start.y;
-    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-      onMonthChange(dx < 0 ? 1 : -1);
-    }
-  }
+  const gesture = useRef<{pointerId:number;startX:number;startY:number;lastX:number;lastAt:number;velocity:number}|null>(null);
+  const [offset,setOffset] = useState(0);
+  const [phase,setPhase] = useState<"idle"|"dragging"|"settling">("idle");
+  const pendingDelta = useRef<number|null>(null);
   const first = new Date(month.getFullYear(),month.getMonth(),1);
-  const offset = (first.getDay()+6)%7;
+  const offsetDays = (first.getDay()+6)%7;
   const count = new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
-  const cells: Array<number|null> = [...Array(offset).fill(null),...Array.from({length:count},(_,i)=>i+1)];
+  const cells: Array<number|null> = [...Array(offsetDays).fill(null),...Array.from({length:count},(_,i)=>i+1)];
   while(cells.length%7)cells.push(null);
   const worked = new Map(days.map((d)=>[d.date,d]));
-  return <section className="calendar-card" onTouchStart={(event) => {const touch=event.touches[0];touchStart.current={x:touch.clientX,y:touch.clientY};}} onTouchEnd={handleTouchEnd} onTouchCancel={() => {touchStart.current=null;}}><div className="calendar-grid weekdays">{["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((d)=><span key={d}>{d}</span>)}</div><div className="calendar-grid">{cells.map((day,i)=>{if(!day)return <span key={"blank"+i}/>;const dateKey=`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;const entry=worked.get(dateKey);const cal=getEffectiveDay(dateKey,overrides);const classes=["calendar-day",entry?"has-entry":"",cal.kind==="weekend"?"is-weekend":"",cal.kind==="holiday"?"is-holiday":"",cal.kind==="transferred-workday"||cal.kind==="transferred-day-off"?"is-transfer":"",cal.kind==="manual"?"is-manual":""].filter(Boolean).join(" ");return <button key={dateKey} className={classes} onClick={()=>onSelect(dateKey)} title={cal.label || cal.kind}><span>{day}</span>{entry&&<i/>}{cal.kind==="transferred-workday"&&<b>Р</b>}{cal.kind==="manual"&&<b>М</b>}</button>;})}</div></section>;
+
+  function handlePointerDown(event:ReactPointerEvent<HTMLElement>) {
+    if (!event.isPrimary || (event.pointerType==="mouse" && event.button!==0)) return;
+    gesture.current={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,lastX:event.clientX,lastAt:performance.now(),velocity:0};
+    pendingDelta.current=null;
+    setPhase("dragging");
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function handlePointerMove(event:ReactPointerEvent<HTMLElement>) {
+    const current=gesture.current;
+    if(!current || current.pointerId!==event.pointerId) return;
+    const dx=event.clientX-current.startX;
+    const dy=event.clientY-current.startY;
+    if(Math.abs(dy)>14 && Math.abs(dy)>Math.abs(dx)*1.15) {
+      gesture.current=null;
+      setPhase("idle");
+      setOffset(0);
+      return;
+    }
+    const now=performance.now();
+    const dt=Math.max(1,now-current.lastAt);
+    const instant=(event.clientX-current.lastX)/dt;
+    current.velocity=current.velocity*.65+instant*.35;
+    current.lastX=event.clientX;
+    current.lastAt=now;
+    const width=event.currentTarget.clientWidth||320;
+    const resistance=dx>0?Math.min(1,Math.max(.35,1-dx/(width*1.6))):Math.min(1,Math.max(.35,1+dx/(width*1.6)));
+    setOffset(dx*resistance);
+  }
+  function finishGesture(event:ReactPointerEvent<HTMLElement>,cancelled=false) {
+    const current=gesture.current;
+    if(!current || current.pointerId!==event.pointerId) return;
+    gesture.current=null;
+    if(cancelled) {
+      pendingDelta.current=null;
+      setPhase("settling");
+      setOffset(0);
+      return;
+    }
+    const dx=event.clientX-current.startX;
+    const projected=dx+current.velocity*180;
+    const width=event.currentTarget.clientWidth||320;
+    const shouldChange=Math.abs(projected)>width*.22 || (Math.abs(current.velocity)>.58 && Math.abs(dx)>28);
+    if(shouldChange) {
+      const delta=projected<0?1:-1;
+      pendingDelta.current=delta;
+      setPhase("settling");
+      setOffset(delta===1?-width:width);
+    } else {
+      pendingDelta.current=null;
+      setPhase("settling");
+      setOffset(0);
+    }
+  }
+  function handleTransitionEnd(event:React.TransitionEvent<HTMLElement>) {
+    if(event.target!==event.currentTarget || event.propertyName!=="transform") return;
+    const delta=pendingDelta.current;
+    if(delta!==null) {
+      pendingDelta.current=null;
+      onMonthChange(delta);
+      setOffset(delta===1?(event.currentTarget.clientWidth||320):-(event.currentTarget.clientWidth||320));
+      window.requestAnimationFrame(()=>window.requestAnimationFrame(()=>setOffset(0)));
+      return;
+    }
+    setPhase("idle");
+  }
+  const workedDays = <><div className="calendar-grid weekdays">{["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((d)=><span key={d}>{d}</span>)}</div><div className="calendar-grid">{cells.map((day,i)=>{if(!day)return <span key={"blank"+i}/>;const dateKey=`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;const entry=worked.get(dateKey);const cal=getEffectiveDay(dateKey,overrides);const classes=["calendar-day",entry?"has-entry":"",cal.kind==="weekend"?"is-weekend":"",cal.kind==="holiday"?"is-holiday":"",cal.kind==="transferred-workday"||cal.kind==="transferred-day-off"?"is-transfer":"",cal.kind==="manual"?"is-manual":""].filter(Boolean).join(" ");return <button key={dateKey} className={classes} onClick={()=>onSelect(dateKey)} title={cal.label || cal.kind}><span>{day}</span>{entry&&<i/>}{cal.kind==="transferred-workday"&&<b>Р</b>}{cal.kind==="manual"&&<b>М</b>}</button>;})}</div></>;
+  return <section className="calendar-card" onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={(event)=>finishGesture(event)} onPointerCancel={(event)=>finishGesture(event,true)}><div className="calendar-track" style={{transform:`translate3d(${offset}px,0,0)`,transition:phase==="dragging"?"none":"transform 260ms cubic-bezier(.2,.8,.25,1)"}} onTransitionEnd={handleTransitionEnd}>{workedDays}</div></section>;
 }
 function EmptyState({text}:{text:string}) {return <div className="empty-state">{text}</div>;}
 export default App;
