@@ -245,6 +245,7 @@ function App() {
       setStart(normalizedStart);
       setEnd(normalizedEnd);
       const minutes = durationMinutes(normalizedStart, normalizedEnd);
+      if (vacations.some((v)=>v.days.some((item)=>item.date===date))) { setError("На эту дату оформлен отпуск. Удали отпуск перед добавлением смены."); return; }
       if (days.some((d) => d.date === date && d.id !== editing?.id)) {
         setError("На эту дату уже есть смена. Открой её из табеля для редактирования."); return;
       }
@@ -353,10 +354,12 @@ function App() {
       const parsed: unknown = JSON.parse(await file.text());
       if (!window.confirm("Восстановить данные из этой копии? Текущие данные будут заменены. Перед заменой WorkPay сохранит внутреннюю резервную точку.")) return;
       await restoreBackup(parsed);
-      const [nextRates, nextDays, nextOverrides] = await Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]);
+      const [nextRates, nextDays, nextOverrides, nextVacations, nextPayments] = await Promise.all([loadRates(), loadWorkDays(), loadDayOverrides(), loadVacations(), loadPayments()]);
       setRates(nextRates);
       setDays(nextDays);
       setOverrides(nextOverrides);
+      setVacations(nextVacations);
+      setPayments(nextPayments);
       const latest = [...nextRates].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
       if (latest) {
         setWorkRate((latest.workdayRateCents / 100).toFixed(2));
