@@ -24,6 +24,23 @@ const today = () => {
 const monthKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}`;
 const dateObject = (date: string) => new Date(date + "T12:00:00");
 const dateLong = (date: string) => new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(dateObject(date));
+const normalizeTimeInput = (value: string): string | null => {
+  const raw = value.trim();
+  let hours: number;
+  let minutes: number;
+  if (/^\\d{3,4}$/.test(raw)) {
+    const digits = raw.padStart(4, "0");
+    hours = Number(digits.slice(0, 2));
+    minutes = Number(digits.slice(2));
+  } else {
+    const match = raw.match(/^(\\d{1,2}):([0-5]\\d)$/);
+    if (!match) return null;
+    hours = Number(match[1]);
+    minutes = Number(match[2]);
+  }
+  if (hours > 23 || minutes > 59) return null;
+  return String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0");
+};
 
 function App() {
   const [tab, setTab] = useState<Tab>("home");
@@ -104,7 +121,15 @@ function App() {
 
   async function submitDay() {
     try {
-      const minutes = durationMinutes(start, end);
+      const normalizedStart = normalizeTimeInput(start);
+      const normalizedEnd = normalizeTimeInput(end);
+      if (!normalizedStart || !normalizedEnd) {
+        setError("Введи время в формате ЧЧММ или ЧЧ:ММ. Например: 0830 или 08:30.");
+        return;
+      }
+      setStart(normalizedStart);
+      setEnd(normalizedEnd);
+      const minutes = durationMinutes(normalizedStart, normalizedEnd);
       if (days.some((d) => d.date === date && d.id !== editing?.id)) {
         setError("На эту дату уже есть смена. Открой её из табеля для редактирования."); return;
       }
@@ -113,7 +138,7 @@ function App() {
       if (!keepOriginalRate && !rate) { setError("Для этой даты нет настроенного тарифа."); return; }
       const rateCents = keepOriginalRate ? editing!.appliedRateCents : hourlyRateCents(rate!, dayType);
       const record: WorkDay = {
-        id: editing?.id ?? crypto.randomUUID(), date, startTime: start, endTime: end,
+        id: editing?.id ?? crypto.randomUUID(), date, startTime: normalizedStart, endTime: normalizedEnd,
         durationMinutes: minutes, dayType, appliedRateCents: rateCents,
         earningsCents: calculateEarningsCents(minutes, rateCents),
         payRateId: keepOriginalRate ? editing!.payRateId : rate!.id,
@@ -364,9 +389,10 @@ function App() {
       {editorOpen && <div className="modal-backdrop" onMouseDown={(e) => {if(e.target===e.currentTarget)setEditorOpen(false);}}>
         <section className="editor-sheet"><div className="sheet-handle"/><div className="sheet-heading"><div><span className="eyebrow">{editing?"Редактирование":"Новая запись"}</span><h2>Рабочий день</h2></div><button className="icon-button" onClick={() => setEditorOpen(false)}><X/></button></div>
           <label>Дата<input type="date" value={date} onChange={(e) => {setDate(e.target.value);setDayType(getEffectiveDay(e.target.value, overrides).dayType);}}/></label>
-          <div className="form-grid"><label>Начало<input type="time" value={start} onChange={(e)=>setStart(e.target.value)}/></label><label>Окончание<input type="time" value={end} onChange={(e)=>setEnd(e.target.value)}/></label></div>
+          <div className="form-grid"><label>Начало<input type="text" inputMode="numeric" autoComplete="off" maxLength={5} placeholder="08:00" value={start} onChange={(e)=>setStart(e.target.value.replace(/[^0-9:]/g,"").slice(0,5))} onBlur={()=>{const value=normalizeTimeInput(start);if(value)setStart(value);}}/></label><label>Окончание<input type="text" inputMode="numeric" autoComplete="off" maxLength={5} placeholder="17:00" value={end} onChange={(e)=>setEnd(e.target.value.replace(/[^0-9:]/g,"").slice(0,5))} onBlur={()=>{const value=normalizeTimeInput(end);if(value)setEnd(value);}}/></label></div>
+          <p className="time-entry-hint">Можно прокручивать выбор времени или ввести цифрами: 0830 = 08:30.</p>
           <label>Тип дня<select value={dayType} onChange={(e)=>setDayType(e.target.value as DayType)}><option value="workday">Рабочий день</option><option value="special">Выходной / праздник</option></select></label>
-          <div className="preview-box"><span>Предварительное начисление</span><strong>{(() => {try {const mins=durationMinutes(start,end);const keep=Boolean(editing&&editing.date===date&&editing.dayType===dayType);const rate=keep?undefined:rateForDate(rates,date);const cents=keep?editing!.appliedRateCents:rate?hourlyRateCents(rate,dayType):null;return cents===null?"Нет тарифа":formatMoney(calculateEarningsCents(mins,cents));}catch{return "—";}})()}</strong></div>
+          <div className="preview-box"><span>Предварительное начисление</span><strong>{(() => {try {const normalizedStart=normalizeTimeInput(start);const normalizedEnd=normalizeTimeInput(end);if(!normalizedStart||!normalizedEnd)return "—";const mins=durationMinutes(normalizedStart,normalizedEnd);const keep=Boolean(editing&&editing.date===date&&editing.dayType===dayType);const rate=keep?undefined:rateForDate(rates,date);const cents=keep?editing!.appliedRateCents:rate?hourlyRateCents(rate,dayType):null;return cents===null?"Нет тарифа":formatMoney(calculateEarningsCents(mins,cents));}catch{return "—";}})()}</strong></div>
           {error && <p className="error">{error}</p>}
           <button className="primary-button" onClick={submitDay}>{editing?"Сохранить изменения":"Сохранить рабочий день"}</button>
           {editing && <button className="danger-button" onClick={async()=>{if(confirm("Удалить эту рабочую смену?")){await deleteWorkDay(editing.id);setDays((old)=>old.filter((d)=>d.id!==editing.id));setEditorOpen(false);}}}><Trash2 size={16}/> Удалить смену</button>}
