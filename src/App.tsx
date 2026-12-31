@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
@@ -153,8 +153,9 @@ function App() {
     }
   }
 
-  async function handleImportBackup(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+  async function handleImportBackup(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
     try {
       setBackupBusy(true);
@@ -175,7 +176,7 @@ function App() {
       setBackupStatus(e instanceof Error ? e.message : "Не удалось восстановить резервную копию.");
     } finally {
       setBackupBusy(false);
-      event.target.value = "";
+      input.value = "";
     }
   }
 
