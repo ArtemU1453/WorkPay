@@ -83,8 +83,8 @@ function App() {
   const [sheetDrag, setSheetDrag] = useState({ offset: 0, active: false });
 
   useEffect(() => {
-    Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]).then(async ([r, d, o]) => {
-      setRates(r); setDays(d); setOverrides(o);
+    Promise.all([loadRates(), loadWorkDays(), loadDayOverrides(), loadPayments()]).then(async ([r, d, o, p]) => {
+      setRates(r); setDays(d); setOverrides(o); setPayments(p);
       const latest = [...r].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
       if (latest) {
         setWorkRate((latest.workdayRateCents / 100).toFixed(2));
@@ -415,7 +415,6 @@ function App() {
           const advance = current?.advanceCents ?? 0;
           const bankSalary = current?.bankSalaryCents ?? 0;
           const cash = current?.cashCents ?? 0;
-          const bonus = current?.bonusCents ?? 0;
           const cashDue = Math.max(0, earned - advance - bankSalary - cash);
           const paid = advance + bankSalary + cash;
           const moneyField = (label: string, value: string, setter: (value: string) => void, hint?: string) => <label>{label}<input inputMode="decimal" placeholder="0,00" value={value} onChange={(e) => setter(e.target.value)}/>{hint && <small className="muted">{hint}</small>}</label>;
