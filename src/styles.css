@@ -196,3 +196,16 @@ input, select { font-size: max(16px, 1rem); }
     padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
   }
 }
+\n
+.payment-card{gap:0}
+.payment-line,.payment-status{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
+.payment-line>div,.payment-status{display:flex;flex-direction:column;gap:4px}
+.payment-line strong{font-size:13px}.payment-line span,.payment-status span{font-size:11px;color:var(--muted)}
+.payment-line>b{font-size:13px;font-variant-numeric:tabular-nums}
+.payment-due{display:flex;flex-direction:column;gap:7px;padding:17px 0 12px}
+.payment-due span{font-size:12px;color:var(--muted)}
+.payment-due strong{font-size:27px;color:var(--green);font-variant-numeric:tabular-nums}
+.payment-status{flex-direction:row;border:0;padding-bottom:0}
+.payment-status b{font-size:12px}.payment-status .paid{color:var(--green)}.payment-status .pending{color:var(--orange)}
+.bonus-card{border-color:rgba(240,209,138,.2)}
+.bonus-stats-row{margin:12px 0 20px}

@@ -37,3 +37,12 @@ export interface DayOverride {
   note?: string;
   updatedAt: string;
 }
+
+export interface MonthlyPayment {
+  month: string;
+  advanceCents: number;
+  bankSalaryCents: number;
+  cashCents: number;
+  bonusCents: number;
+  updatedAt: string;
+}
