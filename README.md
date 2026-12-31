@@ -34,3 +34,17 @@ npm run build
 ```
 
 The app is built with React, TypeScript, Vite, and browser IndexedDB. It includes a web app manifest and service worker for installation and offline app-shell access. On iPhone, open the deployed site in Safari, use Share, then Add to Home Screen.
+
+
+## GitHub Pages deployment
+
+The `main` branch is built and deployed automatically with GitHub Actions. Pull requests run the same production build as a validation step.
+
+To enable the first deployment:
+
+1. Open the repository settings on GitHub.
+2. Go to **Pages**.
+3. Set **Build and deployment → Source** to **GitHub Actions**.
+4. Merge the deployment workflow into `main`. The workflow will publish the app from `dist/`.
+
+The Vite configuration uses relative asset paths, so the app works from the repository's GitHub Pages project URL. After the first successful deployment, open the Pages URL in Safari on iPhone and use **Share → Add to Home Screen**.
