@@ -249,3 +249,14 @@ input, select { font-size: max(16px, 1rem); }
   -webkit-appearance: none;
   appearance: none;
 }
+
+
+/* Keep scrollable content clear of the floating desktop navigation. */
+@media (min-width: 600px) {
+  .app-shell {
+    padding-bottom: 132px;
+  }
+  .content {
+    min-width: 0;
+  }
+}
