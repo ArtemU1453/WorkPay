@@ -270,3 +270,95 @@ input, select { font-size: max(16px, 1rem); }
 .vacation-row-info{display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}
 .vacation-row-info strong{font-size:12px}.vacation-row-info span{font-size:11px;color:var(--muted)}
 .vacation-row>b{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+
+/* Home vacation panel: a distinct, touch-friendly disclosure card. */
+.vacation-card {
+  margin: 22px 0 28px;
+  padding: 0;
+  overflow: hidden;
+  border-color: rgba(105,214,161,.28);
+  background: linear-gradient(155deg, rgba(34,49,41,.96), rgba(25,30,27,.98));
+  box-shadow: 0 12px 28px rgba(0,0,0,.16);
+}
+.vacation-panel-trigger {
+  width: 100%;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 17px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.vacation-panel-trigger .settings-title {
+  margin: 0;
+  gap: 12px;
+}
+.vacation-panel-trigger .settings-title > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vacation-panel-trigger .settings-title strong {
+  font-size: 15px;
+}
+.vacation-panel-trigger .settings-title small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+.vacation-panel-chevron {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  color: var(--muted);
+  transition: transform 240ms cubic-bezier(.2,.8,.25,1), color 180ms ease;
+}
+.vacation-panel-chevron.expanded {
+  transform: rotate(90deg);
+  color: var(--green);
+}
+.vacation-panel-content {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 0 17px 17px;
+  border-top: 1px solid rgba(255,255,255,.07);
+}
+.vacation-panel-content .form-grid {
+  margin-top: 14px;
+}
+.vacation-panel-content .muted {
+  line-height: 1.5;
+  margin: 0;
+}
+.vacation-panel-content .primary-button {
+  min-height: 46px;
+}
+.vacation-panel-content .vacation-row {
+  border-top-color: rgba(255,255,255,.09);
+}
+.section-heading {
+  margin-top: 30px;
+  margin-bottom: 14px;
+}
+.metric-grid {
+  margin-bottom: 20px;
+}
+.shift-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shift-row {
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vacation-panel-chevron { transition: none; }
+}
