@@ -12,6 +12,7 @@ import {
 import {
   deleteDayOverride, deleteWorkDay, loadDayOverrides, loadRates, loadWorkDays,
   exportBackup, restoreBackup, saveDayOverride, saveRate, saveWorkDay,
+  requestPersistentStorage, hasSafetySnapshot, restoreLatestSafetySnapshot,
 } from "./storage";
 import { createDayOverride, getEffectiveDay, getProductionDay, CALENDAR_SOURCES } from "./productionCalendar";
 
@@ -46,6 +47,8 @@ function App() {
   const [overrideNote, setOverrideNote] = useState("");
   const [backupStatus, setBackupStatus] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
+  const [persistentStorage, setPersistentStorage] = useState<boolean | null>(null);
+  const [hasSafetyBackup, setHasSafetyBackup] = useState(false);
   const backupInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -56,6 +59,9 @@ function App() {
         setWorkRate((latest.workdayRateCents / 100).toFixed(2));
         setSpecialRate((latest.specialRateCents / 100).toFixed(2));
       }
+      const [persistent, safetyAvailable] = await Promise.all([requestPersistentStorage(), hasSafetySnapshot()]);
+      setPersistentStorage(persistent);
+      setHasSafetyBackup(safetyAvailable);
       setReady(true);
     }).catch(() => setError("Не удалось открыть локальную базу данных."));
   }, []);
@@ -150,7 +156,7 @@ function App() {
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setBackupStatus("Резервная копия подготовлена и сохранена.");
+      setBackupStatus("Резервная копия подготовлена. Сохрани файл в iCloud Drive или другом надёжном месте.");
     } catch {
       setBackupStatus("Не удалось создать резервную копию.");
     } finally {
@@ -176,12 +182,34 @@ function App() {
         setWorkRate((latest.workdayRateCents / 100).toFixed(2));
         setSpecialRate((latest.specialRateCents / 100).toFixed(2));
       }
+      setHasSafetyBackup(await hasSafetySnapshot());
       setBackupStatus("Данные успешно восстановлены.");
     } catch (e) {
       setBackupStatus(e instanceof Error ? e.message : "Не удалось восстановить резервную копию.");
     } finally {
       setBackupBusy(false);
       input.value = "";
+    }
+  }
+
+  async function handleRestoreSafetyBackup() {
+    if (!window.confirm("Вернуть данные, которые были на устройстве непосредственно перед последним восстановлением? Текущие данные будут заменены.")) return;
+    try {
+      setBackupBusy(true);
+      await restoreLatestSafetySnapshot();
+      const [nextRates, nextDays, nextOverrides] = await Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]);
+      setRates(nextRates); setDays(nextDays); setOverrides(nextOverrides);
+      const latest = [...nextRates].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+      if (latest) {
+        setWorkRate((latest.workdayRateCents / 100).toFixed(2));
+        setSpecialRate((latest.specialRateCents / 100).toFixed(2));
+      }
+      setHasSafetyBackup(await hasSafetySnapshot());
+      setBackupStatus("Предыдущие данные восстановлены.");
+    } catch (e) {
+      setBackupStatus(e instanceof Error ? e.message : "Не удалось вернуть предыдущие данные.");
+    } finally {
+      setBackupBusy(false);
     }
   }
 
@@ -257,9 +285,11 @@ function App() {
           </section>
           <section className="settings-card"><div className="settings-title"><Download/><div><strong>Резервная копия</strong><span>Экспорт и восстановление данных</span></div></div>
             <p className="muted">Сохраняется история тарифов, рабочие смены и личные корректировки календаря. Перед восстановлением текущая база автоматически сохраняется во внутреннюю резервную точку.</p>
+            <p className="backup-status">{persistentStorage === true ? "Защита хранилища включена: браузер запросил сохранение данных от автоматической очистки." : persistentStorage === false ? "Браузер не предоставил постоянное хранилище. Регулярно экспортируй копию за пределы устройства." : "Постоянное хранилище этим браузером не поддерживается."}</p>
             <button className="primary-button" disabled={backupBusy} onClick={handleExportBackup}><Download size={16}/>{backupBusy?"Подготовка…":"Экспортировать резервную копию"}</button>
             <input ref={backupInputRef} className="file-input-hidden" type="file" accept="application/json,.json" onChange={handleImportBackup}/>
             <button className="secondary-button" disabled={backupBusy} onClick={()=>backupInputRef.current?.click()}>Выбрать файл для восстановления</button>
+            {hasSafetyBackup && <button className="secondary-button" disabled={backupBusy} onClick={handleRestoreSafetyBackup}>Вернуть данные до последнего восстановления</button>}
             {backupStatus && <p className="backup-status">{backupStatus}</p>}
           </section>
           <section className="settings-card"><div className="settings-title"><ShieldCheck/><div><strong>История тарифов</strong><span>Старые версии не удаляются</span></div></div>
