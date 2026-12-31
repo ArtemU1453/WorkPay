@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type TransitionEvent as ReactTransitionEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent, type TransitionEvent as ReactTransitionEvent, type MouseEvent as ReactMouseEvent } from "react";
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
@@ -422,6 +422,7 @@ function Calendar({month,days,overrides,onSelect,onMonthChange}:{month:Date;days
   const [offset,setOffset] = useState(0);
   const [phase,setPhase] = useState<"idle"|"dragging"|"settling">("idle");
   const pendingDelta = useRef<number|null>(null);
+  const suppressClick = useRef(false);
   const first = new Date(month.getFullYear(),month.getMonth(),1);
   const offsetDays = (first.getDay()+6)%7;
   const count = new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
@@ -432,6 +433,7 @@ function Calendar({month,days,overrides,onSelect,onMonthChange}:{month:Date;days
   function handlePointerDown(event:ReactPointerEvent<HTMLElement>) {
     if (!event.isPrimary || (event.pointerType==="mouse" && event.button!==0)) return;
     gesture.current={pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,lastX:event.clientX,lastAt:performance.now(),velocity:0};
+    suppressClick.current=false;
     pendingDelta.current=null;
     setPhase("dragging");
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -472,6 +474,7 @@ function Calendar({month,days,overrides,onSelect,onMonthChange}:{month:Date;days
     const width=event.currentTarget.clientWidth||320;
     const shouldChange=Math.abs(projected)>width*.22 || (Math.abs(current.velocity)>.58 && Math.abs(dx)>28);
     if(shouldChange) {
+      suppressClick.current=true;
       const delta=projected<0?1:-1;
       pendingDelta.current=delta;
       setPhase("settling");
@@ -480,6 +483,13 @@ function Calendar({month,days,overrides,onSelect,onMonthChange}:{month:Date;days
       pendingDelta.current=null;
       setPhase("settling");
       setOffset(0);
+    }
+  }
+  function handleClickCapture(event:ReactMouseEvent<HTMLElement>) {
+    if(suppressClick.current) {
+      suppressClick.current=false;
+      event.preventDefault();
+      event.stopPropagation();
     }
   }
   function handleTransitionEnd(event:ReactTransitionEvent<HTMLElement>) {
@@ -495,7 +505,7 @@ function Calendar({month,days,overrides,onSelect,onMonthChange}:{month:Date;days
     setPhase("idle");
   }
   const workedDays = <><div className="calendar-grid weekdays">{["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((d)=><span key={d}>{d}</span>)}</div><div className="calendar-grid">{cells.map((day,i)=>{if(!day)return <span key={"blank"+i}/>;const dateKey=`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,"0")}-${String(day).padStart(2,"0")}`;const entry=worked.get(dateKey);const cal=getEffectiveDay(dateKey,overrides);const classes=["calendar-day",entry?"has-entry":"",cal.kind==="weekend"?"is-weekend":"",cal.kind==="holiday"?"is-holiday":"",cal.kind==="transferred-workday"||cal.kind==="transferred-day-off"?"is-transfer":"",cal.kind==="manual"?"is-manual":""].filter(Boolean).join(" ");return <button key={dateKey} className={classes} onClick={()=>onSelect(dateKey)} title={cal.label || cal.kind}><span>{day}</span>{entry&&<i/>}{cal.kind==="transferred-workday"&&<b>Р</b>}{cal.kind==="manual"&&<b>М</b>}</button>;})}</div></>;
-  return <section className="calendar-card" onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={(event)=>finishGesture(event)} onPointerCancel={(event)=>finishGesture(event,true)}><div className="calendar-track" style={{transform:`translate3d(${offset}px,0,0)`,transition:phase==="dragging"?"none":"transform 260ms cubic-bezier(.2,.8,.25,1)"}} onTransitionEnd={handleTransitionEnd}>{workedDays}</div></section>;
+  return <section className="calendar-card" onClickCapture={handleClickCapture} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={(event)=>finishGesture(event)} onPointerCancel={(event)=>finishGesture(event,true)}><div className="calendar-track" style={{transform:`translate3d(${offset}px,0,0)`,transition:phase==="dragging"?"none":"transform 260ms cubic-bezier(.2,.8,.25,1)"}} onTransitionEnd={handleTransitionEnd}>{workedDays}</div></section>;
 }
 function EmptyState({text}:{text:string}) {return <div className="empty-state">{text}</div>;}
 export default App;
