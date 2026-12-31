@@ -35,5 +35,7 @@ export function formatDuration(minutes: number): string {
   return rest ? `${hours} ч ${rest} мин` : `${hours} ч`;
 }
 export function monthLabel(date: Date): string {
-  return new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(date);
+  const parts = new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).formatToParts(date);
+  return parts.filter((part) => part.type === "month" || part.type === "year")
+    .map((part) => part.value).join(" ");
 }
