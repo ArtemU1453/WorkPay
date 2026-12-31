@@ -10,7 +10,7 @@ export function durationMinutes(start: string, end: string): number {
   return to - from;
 }
 
-export function rateForDate(rates: PayRate[], date: string, dayType: DayType): PayRate | undefined {
+export function rateForDate(rates: PayRate[], date: string): PayRate | undefined {
   return [...rates]
     .filter((rate) => rate.effectiveFrom <= date)
     .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
@@ -44,10 +44,4 @@ export function formatDuration(minutes: number): string {
 
 export function monthLabel(date: Date): string {
   return new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }).format(date);
-}
-
-export function dateLabel(date: string): string {
-  return new Intl.DateTimeFormat("ru-RU", {
-    weekday: "long", day: "numeric", month: "long",
-  }).format(new Date(`${date}T12:00:00`));
 }
