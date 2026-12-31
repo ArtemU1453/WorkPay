@@ -6,7 +6,6 @@ const APP_SHELL = [
   new URL("manifest.webmanifest", BASE_URL).href,
   new URL("icons/workpay.svg", BASE_URL).href,
   new URL("icons/apple-touch-icon.png", BASE_URL).href,
-  new URL("icons/icon-192.png", BASE_URL).href
 ];
 
 self.addEventListener("install", (event) => {
