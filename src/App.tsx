@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, CirclePlus,
   Clock3, House, Settings2, Wallet, X, Pencil, Trash2, Download, ShieldCheck,
@@ -11,7 +11,7 @@ import {
 } from "./calculations";
 import {
   deleteDayOverride, deleteWorkDay, loadDayOverrides, loadRates, loadWorkDays,
-  saveDayOverride, saveRate, saveWorkDay,
+  exportBackup, restoreBackup, saveDayOverride, saveRate, saveWorkDay,
 } from "./storage";
 import { createDayOverride, getEffectiveDay, getProductionDay, CALENDAR_SOURCES } from "./productionCalendar";
 
@@ -44,6 +44,9 @@ function App() {
   const [effectiveFrom, setEffectiveFrom] = useState(today());
   const [overrideType, setOverrideType] = useState<DayType>("workday");
   const [overrideNote, setOverrideNote] = useState("");
+  const [backupStatus, setBackupStatus] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const backupInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]).then(([r, d, o]) => {
@@ -128,6 +131,54 @@ function App() {
     setError("");
   }
 
+
+  async function handleExportBackup() {
+    try {
+      setBackupBusy(true);
+      const backup = await exportBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `workpay-backup-${today()}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setBackupStatus("Резервная копия подготовлена и сохранена.");
+    } catch {
+      setBackupStatus("Не удалось создать резервную копию.");
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function handleImportBackup(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      setBackupBusy(true);
+      const parsed: unknown = JSON.parse(await file.text());
+      if (!window.confirm("Восстановить данные из этой копии? Текущие данные будут заменены. Перед заменой WorkPay сохранит внутреннюю резервную точку.")) return;
+      await restoreBackup(parsed);
+      const [nextRates, nextDays, nextOverrides] = await Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]);
+      setRates(nextRates);
+      setDays(nextDays);
+      setOverrides(nextOverrides);
+      const latest = [...nextRates].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
+      if (latest) {
+        setWorkRate((latest.workdayRateCents / 100).toFixed(2));
+        setSpecialRate((latest.specialRateCents / 100).toFixed(2));
+      }
+      setBackupStatus("Данные успешно восстановлены.");
+    } catch (e) {
+      setBackupStatus(e instanceof Error ? e.message : "Не удалось восстановить резервную копию.");
+    } finally {
+      setBackupBusy(false);
+      event.target.value = "";
+    }
+  }
+
   async function saveOverride() {
     if (!selectedDate) return;
     const value = createDayOverride(selectedDate, overrideType, overrideNote);
@@ -198,7 +249,13 @@ function App() {
             <div className="calendar-source-row"><span>2026</span><a href={CALENDAR_SOURCES[2026]} target="_blank" rel="noreferrer">Источник календаря <Download size={13}/></a></div>
             <div className="calendar-source-row"><span>2027</span><a href={CALENDAR_SOURCES[2027]} target="_blank" rel="noreferrer">Источник календаря <Download size={13}/></a></div>
           </section>
-          <section className="settings-card"><div className="settings-title"><Download/><div><strong>Данные</strong><span>Локальное хранение</span></div></div><p className="muted">Экспорт и восстановление резервной копии добавим следующим этапом.</p></section>
+          <section className="settings-card"><div className="settings-title"><Download/><div><strong>Резервная копия</strong><span>Экспорт и восстановление данных</span></div></div>
+            <p className="muted">Сохраняется история тарифов, рабочие смены и личные корректировки календаря. Перед восстановлением текущая база автоматически сохраняется во внутреннюю резервную точку.</p>
+            <button className="primary-button" disabled={backupBusy} onClick={handleExportBackup}><Download size={16}/>{backupBusy?"Подготовка…":"Экспортировать резервную копию"}</button>
+            <input ref={backupInputRef} className="file-input-hidden" type="file" accept="application/json,.json" onChange={handleImportBackup}/>
+            <button className="secondary-button" disabled={backupBusy} onClick={()=>backupInputRef.current?.click()}>Выбрать файл для восстановления</button>
+            {backupStatus && <p className="backup-status">{backupStatus}</p>}
+          </section>
           <section className="settings-card"><div className="settings-title"><ShieldCheck/><div><strong>История тарифов</strong><span>Старые версии не удаляются</span></div></div>
             {[...rates].sort((a,b)=>b.effectiveFrom.localeCompare(a.effectiveFrom)).map((r)=><div className="rate-history" key={r.id}><span>С {dateLong(r.effectiveFrom)}</span><b>{formatMoney(r.workdayRateCents)} / {formatMoney(r.specialRateCents)}</b></div>)}
           </section>
