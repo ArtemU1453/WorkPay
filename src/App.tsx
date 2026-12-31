@@ -46,7 +46,15 @@ function App() {
   const [tab, setTab] = useState<Tab>("home");
   const [rates, setRates] = useState<PayRate[]>([]);
   const [days, setDays] = useState<WorkDay[]>([]);
-  const [overrides, setOverrides] = useState<DayOverride[]>([]);\n  const [payments, setPayments] = useState<MonthlyPayment[]>([]);\n  const [paymentMonth, setPaymentMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));\n  const [advanceInput, setAdvanceInput] = useState("");\n  const [bankSalaryInput, setBankSalaryInput] = useState("");\n  const [cashInput, setCashInput] = useState("");\n  const [bonusInput, setBonusInput] = useState("");\n  useEffect(() => { const p = payments.find((item) => item.month === monthKey(paymentMonth)); setAdvanceInput(p ? (p.advanceCents/100).toFixed(2) : ""); setBankSalaryInput(p ? (p.bankSalaryCents/100).toFixed(2) : ""); setCashInput(p ? (p.cashCents/100).toFixed(2) : ""); setBonusInput(p ? (p.bonusCents/100).toFixed(2) : ""); setPaymentError(""); }, [paymentMonth, payments]);\n  const [paymentError, setPaymentError] = useState("");
+  const [overrides, setOverrides] = useState<DayOverride[]>([]);
+  const [payments, setPayments] = useState<MonthlyPayment[]>([]);
+  const [paymentMonth, setPaymentMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [advanceInput, setAdvanceInput] = useState("");
+  const [bankSalaryInput, setBankSalaryInput] = useState("");
+  const [cashInput, setCashInput] = useState("");
+  const [bonusInput, setBonusInput] = useState("");
+  useEffect(() => { const p = payments.find((item) => item.month === monthKey(paymentMonth)); setAdvanceInput(p ? (p.advanceCents/100).toFixed(2) : ""); setBankSalaryInput(p ? (p.bankSalaryCents/100).toFixed(2) : ""); setCashInput(p ? (p.cashCents/100).toFixed(2) : ""); setBonusInput(p ? (p.bonusCents/100).toFixed(2) : ""); setPaymentError(""); }, [paymentMonth, payments]);
+  const [paymentError, setPaymentError] = useState("");
   const [ready, setReady] = useState(false);
   const [month, setMonth] = useState(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [homeMonthOffset, setHomeMonthOffset] = useState<0 | -1>(0);
@@ -407,8 +415,7 @@ function App() {
           const advance = current?.advanceCents ?? 0;
           const bankSalary = current?.bankSalaryCents ?? 0;
           const cash = current?.cashCents ?? 0;
-          const bonus = current?.bonusCents ?? 0;
-          const cashDue = Math.max(0, earned - advance - bankSalary - cash);
+                    const cashDue = Math.max(0, earned - advance - bankSalary - cash);
           const paid = advance + bankSalary + cash;
           const moneyField = (label: string, value: string, setter: (value: string) => void, hint?: string) => <label>{label}<input inputMode="decimal" placeholder="0,00" value={value} onChange={(e) => setter(e.target.value)}/>{hint && <small className="muted">{hint}</small>}</label>;
           async function submitPayments() {
@@ -429,7 +436,7 @@ function App() {
               <div className="payment-line"><div><strong>Основная часть на карту</strong><span>Выплата в следующем месяце</span></div><b>{formatMoney(bankSalary)}</b></div>
               <div className="payment-line"><div><strong>Наличными</strong><span>Внесено наличными</span></div><b>{formatMoney(cash)}</b></div>
               <div className="payment-due"><span>Осталось получить наличными</span><strong>{formatMoney(cashDue)}</strong></div>
-              <div className="payment-status"><span>Статус зарплаты</span><b className={cashDue===0?"paid":"pending"}>{cashDue===0?"Оплачено":"Ожидает выплату"}</b></div>
+              <div className="payment-status"><span>Статус зарплаты</span><b className={earned===0?"pending":cashDue===0?"paid":"pending"}>{earned===0?"Нет начислений":cashDue===0?"Оплачено":"Ожидает выплату"}</b></div>
             </section>
             <section className="settings-card">
               <div className="settings-title"><Banknote/><div><strong>Внести выплаты</strong><span>Укажи фактически полученные суммы</span></div></div>
@@ -449,7 +456,8 @@ function App() {
         {tab === "stats" && <>
           <div className="eyebrow">Вся история WorkPay</div><h1 className="page-title">Статистика</h1>
           {selectedStatsMonth ? (() => {
-            const rows = days.filter((d) => d.date.startsWith(selectedStatsMonth)).sort((a,b)=>b.date.localeCompare(a.date));\n            const monthBonus = payments.find((p) => p.month === selectedStatsMonth)?.bonusCents ?? 0;
+            const rows = days.filter((d) => d.date.startsWith(selectedStatsMonth)).sort((a,b)=>b.date.localeCompare(a.date));
+            const monthBonus = payments.find((p) => p.month === selectedStatsMonth)?.bonusCents ?? 0;
             const cents = rows.reduce((sum,d)=>sum+d.earningsCents,0);
             const minutes = rows.reduce((sum,d)=>sum+d.durationMinutes,0);
             const label = monthLabel(dateObject(selectedStatsMonth + "-15"));
@@ -457,7 +465,8 @@ function App() {
               <button className="stats-back" onClick={()=>setSelectedStatsMonth(null)}><ChevronLeft size={17}/> Все годы</button>
               <div className="eyebrow">{selectedStatsMonth.slice(0,4)} год</div>
               <h2 className="stats-detail-title">{label}</h2>
-              <section className="hero-card compact"><span>Начислено за месяц</span><div className="hero-amount">{formatMoney(cents)}</div><span>{formatDuration(minutes)} · {rows.length} смен</span></section>\n              <div className="stats-row bonus-stats-row"><div><strong>Премия</strong><span>Отдельно от начислений за смены</span></div><b>{formatMoney(monthBonus)}</b></div>
+              <section className="hero-card compact"><span>Начислено за месяц</span><div className="hero-amount">{formatMoney(cents)}</div><span>{formatDuration(minutes)} · {rows.length} смен</span></section>
+              <div className="stats-row bonus-stats-row"><div><strong>Премия</strong><span>Отдельно от начислений за смены</span></div><b>{formatMoney(monthBonus)}</b></div>
               <div className="section-heading"><h2>Рабочие смены</h2><span>{rows.length}</span></div>
               <div className="shift-list">{rows.map((d)=><ShiftRow key={d.id} day={d} onClick={()=>openEdit(d)}/>)}
                 {rows.length===0&&<EmptyState text="В этом месяце смен нет."/>}</div>

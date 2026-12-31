@@ -196,7 +196,8 @@ input, select { font-size: max(16px, 1rem); }
     padding-bottom: calc(70px + env(safe-area-inset-bottom, 0px));
   }
 }
-\n
+
+
 .payment-card{gap:0}
 .payment-line,.payment-status{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
 .payment-line>div,.payment-status{display:flex;flex-direction:column;gap:4px}
