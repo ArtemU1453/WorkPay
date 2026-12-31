@@ -52,7 +52,7 @@ function App() {
   const backupInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]).then(([r, d, o]) => {
+    Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]).then(async ([r, d, o]) => {
       setRates(r); setDays(d); setOverrides(o);
       const latest = [...r].sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0];
       if (latest) {
