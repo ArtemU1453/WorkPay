@@ -126,6 +126,9 @@ function isTime(value: unknown): value is string {
   return typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 function unique(values: string[]): boolean { return new Set(values).size === values.length; }
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
 
 export function validateBackup(value: unknown): value is WorkPayBackup {
   if (!isRecord(value) || value.app !== "WorkPay" || value.schemaVersion !== 1 ||
@@ -134,14 +137,14 @@ export function validateBackup(value: unknown): value is WorkPayBackup {
   if (!Array.isArray(rates) || !Array.isArray(workDays) || !Array.isArray(dayOverrides)) return false;
 
   const validRates = rates.every((r) => isRecord(r) && typeof r.id === "string" && r.id.length > 0 &&
-    isIsoDate(r.effectiveFrom) && Number.isSafeInteger(r.workdayRateCents) && r.workdayRateCents >= 0 &&
-    Number.isSafeInteger(r.specialRateCents) && r.specialRateCents >= 0 && isIsoTimestamp(r.createdAt));
+    isIsoDate(r.effectiveFrom) && isNonNegativeSafeInteger(r.workdayRateCents) &&
+    isNonNegativeSafeInteger(r.specialRateCents) && isIsoTimestamp(r.createdAt));
   const validDays = workDays.every((d) => {
     if (!isRecord(d) || typeof d.id !== "string" || !d.id || !isIsoDate(d.date) ||
         !isTime(d.startTime) || !isTime(d.endTime) ||
         (d.dayType !== "workday" && d.dayType !== "special") ||
-        !Number.isSafeInteger(d.durationMinutes) || !Number.isSafeInteger(d.appliedRateCents) ||
-        !Number.isSafeInteger(d.earningsCents) || d.appliedRateCents < 0 || d.earningsCents < 0 ||
+        !isNonNegativeSafeInteger(d.durationMinutes) || !isNonNegativeSafeInteger(d.appliedRateCents) ||
+        !isNonNegativeSafeInteger(d.earningsCents) ||
         !(d.payRateId === null || (typeof d.payRateId === "string" && d.payRateId.length > 0)) ||
         !isIsoTimestamp(d.createdAt) || !isIsoTimestamp(d.updatedAt)) return false;
     const [sh, sm] = d.startTime.split(":").map(Number);
