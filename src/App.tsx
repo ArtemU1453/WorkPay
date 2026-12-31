@@ -71,6 +71,8 @@ function App() {
   const [hasSafetyBackup, setHasSafetyBackup] = useState(false);
   const backupInputRef = useRef<HTMLInputElement>(null);
   const activeDialogRef = useRef<HTMLElement>(null);
+  const sheetGestureRef = useRef<{ pointerId: number; startY: number; lastY: number; lastAt: number; velocity: number } | null>(null);
+  const [sheetDrag, setSheetDrag] = useState({ offset: 0, active: false });
 
   useEffect(() => {
     Promise.all([loadRates(), loadWorkDays(), loadDayOverrides()]).then(async ([r, d, o]) => {
@@ -121,8 +123,7 @@ function App() {
     function handleDialogKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        if (selectedDate) setSelectedDate(null);
-        else setEditorOpen(false);
+        closeActiveDialog();
         return;
       }
       if (event.key !== "Tab" || !dialog) return;
@@ -155,6 +156,51 @@ function App() {
       previousFocus?.focus({ preventScroll: true });
     };
   }, [dialogOpen, editorOpen, selectedDate]);
+
+  function closeActiveDialog() {
+    if (selectedDate) setSelectedDate(null);
+    else setEditorOpen(false);
+    sheetGestureRef.current = null;
+    setSheetDrag({ offset: 0, active: false });
+  }
+
+  function handleSheetPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    sheetGestureRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      lastY: event.clientY,
+      lastAt: performance.now(),
+      velocity: 0,
+    };
+    setSheetDrag({ offset: 0, active: true });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleSheetPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const gesture = sheetGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - gesture.lastAt);
+    const instant = (event.clientY - gesture.lastY) / dt;
+    gesture.velocity = gesture.velocity * 0.65 + instant * 0.35;
+    gesture.lastY = event.clientY;
+    gesture.lastAt = now;
+    setSheetDrag({ offset: Math.max(0, Math.min(260, event.clientY - gesture.startY)), active: true });
+  }
+
+  function finishSheetGesture(event: ReactPointerEvent<HTMLDivElement>, cancelled = false) {
+    const gesture = sheetGestureRef.current;
+    if (!gesture || gesture.pointerId !== event.pointerId) return;
+    sheetGestureRef.current = null;
+    const distance = Math.max(0, event.clientY - gesture.startY);
+    const projected = distance + Math.max(0, gesture.velocity) * 150;
+    if (!cancelled && (projected > 120 || (gesture.velocity > 0.8 && distance > 30))) {
+      closeActiveDialog();
+      return;
+    }
+    setSheetDrag({ offset: 0, active: false });
+  }
 
   function openNew(selected = today()) {
     setEditing(null); setDate(selected); setStart("08:00"); setEnd("17:00");
@@ -439,7 +485,7 @@ function App() {
       <nav className="bottom-nav" aria-label="Основная навигация">{nav.map((item) => {const Icon = item.icon;return <button key={item.id} type="button" aria-current={tab===item.id?"page":undefined} className={tab===item.id?"nav-item active":"nav-item"} onClick={() => setTab(item.id)}><Icon size={20} aria-hidden="true"/><span>{item.label}</span></button>;})}</nav>
 
       {selectedDate && selectedEffectiveDay && selectedProductionDay && <div className="modal-backdrop" onMouseDown={(e) => {if(e.target===e.currentTarget)setSelectedDate(null);}}>
-        <section ref={activeDialogRef} className="editor-sheet day-sheet" role="dialog" aria-modal="true" aria-labelledby="day-sheet-title" tabIndex={-1}><div className="sheet-handle"/><div className="sheet-heading"><div><span className="eyebrow">Календарь Беларуси</span><h2 id="day-sheet-title">{dateLong(selectedDate)}</h2></div><button className="icon-button" data-dialog-initial-focus aria-label="Закрыть сведения о дне" onClick={() => setSelectedDate(null)}><X/></button></div>
+        <section ref={activeDialogRef} className={`editor-sheet day-sheet${sheetDrag.active ? " sheet-dragging" : ""}`} style={{ transform: `translate3d(0, ${sheetDrag.offset}px, 0)` }} role="dialog" aria-modal="true" aria-labelledby="day-sheet-title" tabIndex={-1}><div className="sheet-handle" role="presentation" onPointerDown={handleSheetPointerDown} onPointerMove={handleSheetPointerMove} onPointerUp={(event) => finishSheetGesture(event)} onPointerCancel={(event) => finishSheetGesture(event, true)}/><div className="sheet-heading"><div><span className="eyebrow">Календарь Беларуси</span><h2 id="day-sheet-title">{dateLong(selectedDate)}</h2></div><button className="icon-button" data-dialog-initial-focus aria-label="Закрыть сведения о дне" onClick={() => setSelectedDate(null)}><X/></button></div>
           <div className="calendar-day-info"><strong>{selectedEffectiveDay.dayType==="workday"?"Рабочий день":"Выходной / праздник"}</strong><span>{selectedEffectiveDay.label || (selectedEffectiveDay.kind==="weekend"?"Обычный выходной":"По производственному календарю")}</span>
             {selectedProductionDay.official && <small>Производственный календарь {selectedDate.slice(0,4)}</small>}
             {!selectedProductionDay.official && <small className="warning-text">Для этого года нет загруженного официального календаря.</small>}
@@ -455,7 +501,7 @@ function App() {
       </div>}
 
       {editorOpen && <div className="modal-backdrop" onMouseDown={(e) => {if(e.target===e.currentTarget)setEditorOpen(false);}}>
-        <section ref={activeDialogRef} className="editor-sheet" role="dialog" aria-modal="true" aria-labelledby="shift-sheet-title" tabIndex={-1}><div className="sheet-handle"/><div className="sheet-heading"><div><span className="eyebrow">{editing?"Редактирование":"Новая запись"}</span><h2 id="shift-sheet-title">Рабочий день</h2></div><button className="icon-button" data-dialog-initial-focus aria-label="Закрыть редактор рабочего дня" onClick={() => setEditorOpen(false)}><X/></button></div>
+        <section ref={activeDialogRef} className={`editor-sheet${sheetDrag.active ? " sheet-dragging" : ""}`} style={{ transform: `translate3d(0, ${sheetDrag.offset}px, 0)` }} role="dialog" aria-modal="true" aria-labelledby="shift-sheet-title" tabIndex={-1}><div className="sheet-handle"/><div className="sheet-heading"><div><span className="eyebrow">{editing?"Редактирование":"Новая запись"}</span><h2 id="shift-sheet-title">Рабочий день</h2></div><button className="icon-button" data-dialog-initial-focus aria-label="Закрыть редактор рабочего дня" onClick={() => setEditorOpen(false)}><X/></button></div>
           <label>Дата<input type="date" value={date} onChange={(e) => {setDate(e.target.value);setDayType(getEffectiveDay(e.target.value, overrides).dayType);}}/></label>
           <div className="form-grid"><label>Начало<div className="time-input-wrap"><input type="text" inputMode="numeric" autoComplete="off" maxLength={5} placeholder="08:00" value={start} onChange={(e)=>setStart(e.target.value.replace(/[^0-9:]/g,"").slice(0,5))} onBlur={()=>{const value=normalizeTimeInput(start);if(value)setStart(value);}}/><input className="time-wheel" type="time" step="60" value={normalizeTimeInput(start) ?? "08:00"} onChange={(e)=>setStart(e.target.value)} aria-label="Выбрать время начала"/></div></label><label>Окончание<div className="time-input-wrap"><input type="text" inputMode="numeric" autoComplete="off" maxLength={5} placeholder="17:00" value={end} onChange={(e)=>setEnd(e.target.value.replace(/[^0-9:]/g,"").slice(0,5))} onBlur={()=>{const value=normalizeTimeInput(end);if(value)setEnd(value);}}/><input className="time-wheel" type="time" step="60" value={normalizeTimeInput(end) ?? "17:00"} onChange={(e)=>setEnd(e.target.value)} aria-label="Выбрать время окончания"/></div></label></div>
           <label>Тип дня<select value={dayType} onChange={(e)=>setDayType(e.target.value as DayType)}><option value="workday">Рабочий день</option><option value="special">Выходной / праздник</option></select></label>
