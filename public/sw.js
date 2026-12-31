@@ -1,4 +1,4 @@
-const CACHE_NAME = "workpay-shell-v4";
+const CACHE_NAME = "workpay-shell-v5";
 const BASE_URL = self.registration.scope;
 const APP_SHELL = [
   BASE_URL,
