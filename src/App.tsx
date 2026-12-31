@@ -626,7 +626,7 @@ function App() {
 
 function VacationRow({vacation,onDelete}:{vacation:Vacation;onDelete:()=>void}) {
   const amount=vacation.days.reduce((sum,d)=>sum+d.earningsCents,0);
-  return <div className="vacation-row"><div className="vacation-row-icon"><Plane size={16}/></div><div className="vacation-row-info"><strong>Отпуск · {dateObject(vacation.startDate).getDate()}–{dateObject(vacation.endDate).getDate()} {new Intl.DateTimeFormat("ru-RU",{month:"short"}).format(dateObject(vacation.startDate))}</strong><span>{vacation.days.length} оплачиваемых дн. · {formatDuration(vacation.days.length*480)}</span></div><b>{formatMoney(amount)}</b><button className="icon-button" aria-label="Удалить отпуск" onClick={onDelete}><Trash2 size={15}/></button></div>;
+  return <div className="vacation-row"><div className="vacation-row-icon"><Plane size={16}/></div><div className="vacation-row-info"><strong>Отпуск · {new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",year:"numeric"}).format(dateObject(vacation.startDate))} – {new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",year:"numeric"}).format(dateObject(vacation.endDate))}</strong><span>{vacation.days.length} оплачиваемых дн. · {formatDuration(vacation.days.length*480)}</span></div><b>{formatMoney(amount)}</b><button className="icon-button" aria-label="Удалить отпуск" onClick={onDelete}><Trash2 size={15}/></button></div>;
 }
 
 function ShiftRow({day,onClick}:{day:WorkDay;onClick:()=>void}) {
