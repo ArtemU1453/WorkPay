@@ -46,7 +46,7 @@ export async function loadRates(): Promise<PayRate[]> {
   if (rates.length) return rates.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
   const initial: PayRate = {
     id: crypto.randomUUID(),
-    effectiveFrom: new Date().toISOString().slice(0, 10),
+    effectiveFrom: "1970-01-01",
     workdayRateCents: 0,
     specialRateCents: 0,
     createdAt: new Date().toISOString(),
